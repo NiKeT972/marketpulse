@@ -42,11 +42,15 @@ Scheduled runs: GitHub Actions (never an in-process scheduler). API: Render free
 
 ## Commands
 
-- `make dev-db` — start local Postgres (docker compose)
+- `make install` — create .venv and install backend with dev extras
+- `make dev-db` — start local Postgres + pgvector (docker compose) and migrate both databases
 - `make test` — run pytest
-- `python -m app.cli etl run --type post_close` — run the pipeline
-- `python -m app.cli etl backfill --since 2019-01-01`
-- `python -m app.cli forecast backtest`
-- `python -m app.cli run --type pre_market|post_close [--demo]`
+- `make demo` — one demo post-close run
+- `python -m app.cli run --type pre_market|post_close [--demo] [--date YYYY-MM-DD]` (from backend/)
+- `python -m app.cli resume RUN_ID --approve T1 --reject T2 [--by EMAIL]`
+- `python -m app.cli expire RUN_ID`
+- `python -m app.cli db upgrade`, `python -m app.cli seed watchlist`
+- Planned: `etl run --type post_close`, `etl backfill --since 2019-01-01` (Phase 2),
+  `forecast backtest` (Phase 3)
 
 Keep this list in sync with the Makefile as commands are added.

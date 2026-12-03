@@ -1,0 +1,54 @@
+"""F1 (run_type + session_date) and F2 (NSE holiday calendar)."""
+
+from datetime import date, datetime, timezone
+
+import pytest
+
+from app.calendar import (
+    holiday_name,
+    ist_date,
+    is_trading_day,
+    previous_trading_day,
+    session_date_for,
+)
+
+
+def test_pre_market_analyses_previous_session_not_today():  # F1
+    # Thursday 3 Dec 2026: pre-market looks at Wednesday's close; no bar exists yet for today.
+    assert session_date_for("pre_market", date(2026, 12, 3)) == date(2026, 12, 2)
+    assert session_date_for("post_close", date(2026, 12, 3)) == date(2026, 12, 3)
+
+
+def test_monday_pre_market_skips_back_over_weekend():  # F1
+    assert session_date_for("pre_market", date(2026, 12, 7)) == date(2026, 12, 4)
+
+
+def test_pre_market_after_holiday_skips_the_holiday():  # F1 + F2
+    # 25 Dec 2026 (Fri) is Christmas; Monday 28 Dec pre-market analyses Thursday 24 Dec.
+    assert session_date_for("pre_market", date(2026, 12, 28)) == date(2026, 12, 24)
+
+
+@pytest.mark.parametrize("d", [date(2026, 12, 25), date(2026, 11, 24), date(2026, 1, 26)])
+def test_nse_holidays_are_not_trading_days(d):  # F2
+    assert not is_trading_day(d)
+    assert session_date_for("post_close", d) is None
+    assert session_date_for("pre_market", d) is None
+    assert holiday_name(d) not in (None, "weekend")
+
+
+def test_weekends_are_skipped():  # F2
+    assert session_date_for("post_close", date(2026, 12, 5)) is None
+    assert holiday_name(date(2026, 12, 6)) == "weekend"
+
+
+def test_previous_trading_day_and_ist_date():
+    assert previous_trading_day(date(2026, 12, 26)) == date(2026, 12, 24)
+    # 20:00 UTC on 2 Dec is 01:30 IST on 3 Dec.
+    assert ist_date(datetime(2026, 12, 2, 20, 0, tzinfo=timezone.utc)) == date(2026, 12, 3)
+    with pytest.raises(ValueError):
+        ist_date(datetime(2026, 12, 2, 20, 0))
+
+
+def test_unknown_run_type_rejected():
+    with pytest.raises(ValueError):
+        session_date_for("midday", date(2026, 12, 3))  # type: ignore[arg-type]
