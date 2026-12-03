@@ -1,0 +1,199 @@
+"""SQLAlchemy 2 models for the data model in DESIGN §5.
+
+All timestamp columns use `UTCDateTime`, which stores `timestamptz` and refuses naive values (F13).
+Phase 2 adds the pipeline tables (§4A) and Phase 3 the forecasting tables (§4B).
+"""
+
+from __future__ import annotations
+
+from datetime import date, datetime, timezone
+
+from pgvector.sqlalchemy import Vector
+from sqlalchemy import (
+    BigInteger,
+    Boolean,
+    Date,
+    DateTime,
+    Float,
+    ForeignKey,
+    Integer,
+    SmallInteger,
+    String,
+    Text,
+    UniqueConstraint,
+)
+from sqlalchemy.dialects.postgresql import ARRAY
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+from sqlalchemy.types import TypeDecorator
+
+EMBED_DIM = 384
+
+
+class UTCDateTime(TypeDecorator):
+    """A `timestamptz` column that rejects naive datetimes and always returns UTC."""
+
+    impl = DateTime(timezone=True)
+    cache_ok = True
+
+    def process_bind_param(self, value: datetime | None, dialect) -> datetime | None:
+        if value is None:
+            return None
+        if value.tzinfo is None or value.utcoffset() is None:
+            raise ValueError(f"naive datetime {value!r} cannot be stored; use an aware value")
+        return value.astimezone(timezone.utc)
+
+    def process_result_value(self, value: datetime | None, dialect) -> datetime | None:
+        return value.astimezone(timezone.utc) if value is not None else None
+
+
+class Base(DeclarativeBase):
+    pass
+
+
+class Watchlist(Base):
+    __tablename__ = "watchlist"
+
+    symbol: Mapped[str] = mapped_column(String(32), primary_key=True)
+    name: Mapped[str] = mapped_column(String(200))
+    yf_symbol: Mapped[str | None] = mapped_column(String(40))
+    aliases: Mapped[list[str]] = mapped_column(ARRAY(Text), default=list)
+    must_match: Mapped[list[str]] = mapped_column(ARRAY(Text), default=list)
+    active: Mapped[bool] = mapped_column(Boolean, default=True)
+    is_demo: Mapped[bool] = mapped_column(Boolean, default=False)
+
+
+class Run(Base):
+    __tablename__ = "runs"
+
+    run_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    run_type: Mapped[str] = mapped_column(String(20))
+    session_date: Mapped[date | None] = mapped_column(Date)
+    trigger: Mapped[str] = mapped_column(String(20), default="cli")
+    mode: Mapped[str] = mapped_column(String(10), default="demo")
+    status: Mapped[str] = mapped_column(String(20), index=True)
+    started_at: Mapped[datetime] = mapped_column(UTCDateTime)
+    finished_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+    revisions: Mapped[int] = mapped_column(Integer, default=0)
+    tokens_in: Mapped[int] = mapped_column(Integer, default=0)
+    tokens_out: Mapped[int] = mapped_column(Integer, default=0)
+    llm_calls: Mapped[int] = mapped_column(Integer, default=0)
+    error: Mapped[str | None] = mapped_column(Text)
+    graph_version: Mapped[str] = mapped_column(String(20))
+    brief_md: Mapped[str | None] = mapped_column(Text)
+
+
+class PriceBar(Base):
+    __tablename__ = "price_bars"
+
+    ticker: Mapped[str] = mapped_column(ForeignKey("watchlist.symbol"), primary_key=True)
+    day: Mapped[date] = mapped_column(Date, primary_key=True)
+    open: Mapped[float] = mapped_column(Float)
+    high: Mapped[float] = mapped_column(Float)
+    low: Mapped[float] = mapped_column(Float)
+    close: Mapped[float] = mapped_column(Float)
+    adj_close: Mapped[float] = mapped_column(Float)
+    volume: Mapped[int] = mapped_column(BigInteger)
+    source: Mapped[str] = mapped_column(String(20))
+    ingested_at: Mapped[datetime] = mapped_column(UTCDateTime)
+
+
+class NewsItem(Base):
+    __tablename__ = "news_items"
+
+    url_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
+    ticker: Mapped[str] = mapped_column(ForeignKey("watchlist.symbol"), index=True)
+    url: Mapped[str] = mapped_column(Text)
+    title: Mapped[str] = mapped_column(Text)
+    summary: Mapped[str | None] = mapped_column(Text)
+    source: Mapped[str] = mapped_column(String(200))
+    tier: Mapped[int] = mapped_column(SmallInteger)
+    published_at: Mapped[datetime] = mapped_column(UTCDateTime, index=True)
+    first_seen_run: Mapped[str] = mapped_column(ForeignKey("runs.run_id"), index=True)
+    first_seen_at: Mapped[datetime] = mapped_column(UTCDateTime)
+    embedding: Mapped[list[float] | None] = mapped_column(Vector(EMBED_DIM))
+
+
+class Filing(Base):
+    __tablename__ = "filings"
+    __table_args__ = (UniqueConstraint("ticker", "url", "published_at", name="uq_filings_natural"),)
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    ticker: Mapped[str] = mapped_column(ForeignKey("watchlist.symbol"), index=True)
+    url: Mapped[str] = mapped_column(Text)
+    published_at: Mapped[datetime] = mapped_column(UTCDateTime)
+    subject: Mapped[str] = mapped_column(Text)
+    details: Mapped[str | None] = mapped_column(Text)
+    event_hint: Mapped[str | None] = mapped_column(String(40))
+    ex_date: Mapped[date | None] = mapped_column(Date)
+    first_seen_run: Mapped[str] = mapped_column(ForeignKey("runs.run_id"), index=True)
+    first_seen_at: Mapped[datetime] = mapped_column(UTCDateTime)
+    embedding: Mapped[list[float] | None] = mapped_column(Vector(EMBED_DIM))
+
+
+class FindingRow(Base):
+    __tablename__ = "findings"
+
+    run_id: Mapped[str] = mapped_column(ForeignKey("runs.run_id"), primary_key=True)
+    ticker: Mapped[str] = mapped_column(String(32), primary_key=True)
+    agent: Mapped[str] = mapped_column(String(20), primary_key=True)
+    signal: Mapped[str] = mapped_column(String(20))
+    impact: Mapped[str] = mapped_column(String(20))
+    confidence: Mapped[float] = mapped_column(Float)
+    summary: Mapped[str] = mapped_column(Text)
+    event_type: Mapped[str | None] = mapped_column(String(40))
+    evidence_ids: Mapped[list[str]] = mapped_column(ARRAY(Text), default=list)
+    attempt: Mapped[int] = mapped_column(Integer, default=1)
+    method: Mapped[str] = mapped_column(String(20))
+    model: Mapped[str | None] = mapped_column(String(80))
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime)
+
+
+class VerdictRow(Base):
+    __tablename__ = "verdicts"
+
+    run_id: Mapped[str] = mapped_column(ForeignKey("runs.run_id"), primary_key=True)
+    ticker: Mapped[str] = mapped_column(String(32), primary_key=True)
+    severity: Mapped[str] = mapped_column(String(20))
+    direction: Mapped[str] = mapped_column(String(20))
+    confidence: Mapped[float] = mapped_column(Float)
+    headline: Mapped[str] = mapped_column(Text)
+    rationale: Mapped[str] = mapped_column(Text)
+    event_type: Mapped[str | None] = mapped_column(String(40))
+    evidence_ids: Mapped[list[str]] = mapped_column(ARRAY(Text), default=list)
+    fingerprint: Mapped[str | None] = mapped_column(String(64), index=True)
+    already_alerted: Mapped[bool] = mapped_column(Boolean, default=False)
+    approval: Mapped[str] = mapped_column(String(20), default="n/a")
+    decided_by: Mapped[str | None] = mapped_column(String(200))
+    decided_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+    method: Mapped[str] = mapped_column(String(20))
+    model: Mapped[str | None] = mapped_column(String(80))
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime)
+
+
+class AlertLog(Base):
+    __tablename__ = "alert_log"
+
+    ticker: Mapped[str] = mapped_column(String(32), primary_key=True)
+    fingerprint: Mapped[str] = mapped_column(String(64), primary_key=True)
+    run_id: Mapped[str] = mapped_column(ForeignKey("runs.run_id"))
+    severity: Mapped[str] = mapped_column(String(20))
+    sent_to: Mapped[str] = mapped_column(Text)
+    sent_at: Mapped[datetime] = mapped_column(UTCDateTime)
+
+
+class Label(Base):
+    __tablename__ = "labels"
+
+    item_type: Mapped[str] = mapped_column(String(20), primary_key=True)
+    item_id: Mapped[str] = mapped_column(String(80), primary_key=True)
+    true_signal: Mapped[str | None] = mapped_column(String(20))
+    impact: Mapped[str | None] = mapped_column(String(20))
+    event_type: Mapped[str | None] = mapped_column(String(40))
+    labelled_at: Mapped[datetime] = mapped_column(UTCDateTime)
+
+
+class AppUser(Base):
+    __tablename__ = "app_users"
+
+    email: Mapped[str] = mapped_column(String(200), primary_key=True)
+    role: Mapped[str] = mapped_column(String(10))
