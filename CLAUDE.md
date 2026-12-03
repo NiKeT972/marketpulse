@@ -1,0 +1,52 @@
+# MarketPulse — rules for Claude Code
+
+MarketPulse is a multi-agent LangGraph system that monitors 15 NSE stocks twice per trading day.
+It has a daily ETL pipeline with data-quality checks, volatility forecasting (EWMA / GARCH / GJR-GARCH /
+LightGBM with a rolling backtest), news/filings/quant analysts, a critic, a human approval gate and a reporter.
+
+The full design is in docs/DESIGN.md (an export of "MarketPulse: System Design & Feasibility").
+The build plan, phase by phase, is in docs/BUILD_SPEC.md. Read both before starting any phase.
+
+## Hard rules
+
+1. Work one phase at a time, in order. Do not start a phase until the previous phase's exit check passes.
+   At the end of each phase: run the full test suite, show the exit-check evidence, update
+   docs/PROGRESS.md, and stop for review. Commit with message `phase N: <summary>`.
+2. Never output buy/sell/hold calls, price targets or position sizing anywhere: not in prompts,
+   schemas, the chat agent, the brief or the README. This is an event monitor, not advice (SEBI).
+   Every brief and page footer: "Educational project. Not investment advice."
+3. Numbers are computed in code, never by an LLM. LLMs only judge text and explain.
+4. Every LLM call returns a validated Pydantic object. On failure: retry with backoff, then
+   overflow model, then rules fallback, and record `method` and `model` on the finding.
+5. Secrets never go in the repo. Use `.env` (git-ignored) locally and GitHub/Render secrets in the
+   cloud. `.env.example` holds names only. Before any push, check `git log -p` has no keys.
+6. All timestamps are UTC-aware in storage and shown in IST. Never use naive datetimes.
+7. Ingestion and persistence are idempotent: re-running a day changes nothing.
+8. One ticker failing never fails the run; it gets an error verdict and the brief lists it.
+9. No look-ahead in forecasting: a forecast for day t uses only data up to and including day t-1.
+   Keep the test that proves this green.
+10. Demo mode uses only the four fictional companies (ACMEINFRA, BHARATFIN, ZENFOODS, VAYUMOTORS).
+    Never generate fake news about real listed companies.
+11. Untrusted text (headlines, filings) goes into prompts wrapped in delimited blocks marked as data.
+    Analysts have no tools. Cited IDs are validated against the input bundle.
+12. Prefer small, readable modules with type hints and docstrings. Add or update tests with every change.
+
+## Stack (do not swap without asking)
+
+Python 3.11+, LangGraph 1.x + langchain-core, langgraph-checkpoint-postgres, FastAPI, SQLAlchemy 2,
+pydantic-settings, Supabase Postgres + pgvector (local: Docker postgres with pgvector), yfinance,
+feedparser, holidays (NSE calendar), arch, lightgbm, statsmodels, fastembed (bge-small-en),
+Groq (llama-3.1-8b-instant analysts, llama-3.3-70b-versatile critic/chat), Gemini 2.5 Flash-Lite overflow,
+Resend email, LangSmith tracing, pytest. Dashboard: Next.js on Vercel with Supabase Auth.
+Scheduled runs: GitHub Actions (never an in-process scheduler). API: Render free web service.
+
+## Commands
+
+- `make dev-db` — start local Postgres (docker compose)
+- `make test` — run pytest
+- `python -m app.cli etl run --type post_close` — run the pipeline
+- `python -m app.cli etl backfill --since 2019-01-01`
+- `python -m app.cli forecast backtest`
+- `python -m app.cli run --type pre_market|post_close [--demo]`
+
+Keep this list in sync with the Makefile as commands are added.
