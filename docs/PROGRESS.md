@@ -77,3 +77,12 @@ test_llm), approval expiry (`expire` command), a minimal API (`/health`, `/runs`
   pre-market run sees the same price shock but no new news) has a different fingerprint, so the
   dedup also treats a verdict as already alerted when all its evidence was in a sent alert with
   the same direction.
+
+## Data source check (5 Dec 2026)
+
+Prices come from Yahoo Finance through `yfinance` (free; an unofficial client, so the Phase 2
+retries and the bhavcopy cross-check stay). A batched download from the cloud environment worked
+on 5 Dec: ADANIENT.NS, TMPV.NS and ^INDIAVIX each returned 10 sessions through 4 Dec 2026.
+India VIX is available from Yahoo (`^INDIAVIX`), so no NSE fallback is needed for it.
+The cloud environment "marketpulse" allows only the Yahoo Finance hosts so far; NSE and Google News
+hosts get added when Phase 2 needs them.
