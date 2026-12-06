@@ -111,6 +111,10 @@ class QuantMetrics(Strict):
     volume_ratio: float | None
     is_ex_date: bool
     evidence_id: str
+    sigma_model: str | None = None  # the forecast behind `sigma` (champion, DESIGN §4B)
+    regime_high: bool | None = None  # 5-day forecast above its own 1-year 90th percentile
+    sigma5_pct: float | None = None
+    sigma5_p90_pct: float | None = None
 
 
 class Bundle(Strict):

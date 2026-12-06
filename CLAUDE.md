@@ -54,6 +54,7 @@ Scheduled runs: GitHub Actions (never an in-process scheduler). API: Render free
 - `python -m app.cli run ... --skip-etl` — analyse what the database already holds
 - `python -m app.cli etl run --type pre_market|post_close [--demo] [--date YYYY-MM-DD]`
 - `python -m app.cli etl backfill --since 2019-01-01 [--demo] [--date YYYY-MM-DD]`
-- Planned: `forecast backtest` (Phase 3)
+- `make backtest` / `python -m app.cli forecast backtest [--ticker T1,T2] [--oos 500] [--out FILE]`
+  — rolling volatility backtest, champion per ticker, table (writes docs/EVALUATION.md via make)
 
 Keep this list in sync with the Makefile as commands are added.

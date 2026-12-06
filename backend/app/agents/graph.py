@@ -29,6 +29,7 @@ from app.config import get_settings
 from app.db import repo
 from app.db.models import Run, Watchlist
 from app.db.session import session_scope
+from app.forecast import service as forecast_service
 from app.llm import LLMClient
 from app.timeutil import utcnow
 
@@ -86,7 +87,12 @@ def build_bundle(s: Session, run: Run, wl: Watchlist, session_date: date) -> Bun
     cutoff = repo.novelty_cutoff(s, run)
     bars = repo.recent_bars(s, wl.symbol, session_date)
     exd = repo.ex_dates(s, wl.symbol, session_date)
-    metrics = compute_metrics(wl.symbol, bars, session_date, exd)
+    try:
+        fc = forecast_service.champion_view(s, wl.symbol, session_date)
+    except Exception:  # noqa: BLE001 - a forecast problem falls back to EWMA, never fails
+        log.exception("champion forecast unavailable for %s", wl.symbol)
+        fc = None
+    metrics = compute_metrics(wl.symbol, bars, session_date, exd, fc)
     news = [NewsInput(id=f"news:{n.url_hash[:16]}", title=n.title, summary=n.summary,
                       source=n.source, tier=n.tier, published_at=n.published_at.isoformat())
             for n in repo.new_news(s, wl.symbol, cutoff)]

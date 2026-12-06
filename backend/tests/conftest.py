@@ -21,7 +21,8 @@ get_settings.cache_clear()
 
 DOMAIN_TABLES = ["alert_log", "verdicts", "findings", "news_items", "filings", "price_bars",
                  "labels", "app_users", "runs", "watchlist", "dq_results", "quarantine",
-                 "raw_payloads", "features_daily", "etl_runs"]
+                 "raw_payloads", "features_daily", "etl_runs", "vol_forecasts",
+                 "backtest_results"]
 CHECKPOINT_TABLES = ["checkpoint_writes", "checkpoint_blobs", "checkpoints"]
 
 

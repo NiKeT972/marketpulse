@@ -12,6 +12,7 @@ from pgvector.sqlalchemy import Vector
 from sqlalchemy import (
     BigInteger,
     Boolean,
+    CheckConstraint,
     Date,
     DateTime,
     Float,
@@ -131,6 +132,44 @@ class FeatureDaily(Base):
     rv_22: Mapped[float | None] = mapped_column(Float)
     india_vix: Mapped[float | None] = mapped_column(Float)
     is_ex_date: Mapped[bool] = mapped_column(Boolean, default=False)
+
+
+class VolForecast(Base):
+    """One volatility forecast (DESIGN §4B). `day` is the first day forecast; `fitted_through` the
+    last day of data the model saw, always before `day` (no look-ahead, rule 9). `sigma2_hat` is the
+    daily variance in percent squared; for horizon 5 it is the mean over the five days."""
+
+    __tablename__ = "vol_forecasts"
+    __table_args__ = (CheckConstraint("fitted_through < day", name="ck_vol_forecasts_no_lookahead"),)
+
+    ticker: Mapped[str] = mapped_column(ForeignKey("watchlist.symbol"), primary_key=True)
+    day: Mapped[date] = mapped_column(Date, primary_key=True)
+    model: Mapped[str] = mapped_column(String(20), primary_key=True)
+    horizon: Mapped[int] = mapped_column(SmallInteger, primary_key=True)
+    sigma2_hat: Mapped[float] = mapped_column(Float)
+    fitted_through: Mapped[date] = mapped_column(Date)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime)
+
+
+class BacktestResult(Base):
+    """Out-of-sample scores per ticker and model, as of `window_end`."""
+
+    __tablename__ = "backtest_results"
+
+    ticker: Mapped[str] = mapped_column(ForeignKey("watchlist.symbol"), primary_key=True)
+    model: Mapped[str] = mapped_column(String(20), primary_key=True)
+    window_end: Mapped[date] = mapped_column(Date, primary_key=True)
+    n: Mapped[int] = mapped_column(Integer)
+    qlike: Mapped[float | None] = mapped_column(Float)  # vs Parkinson variance (headline)
+    qlike_sq: Mapped[float | None] = mapped_column(Float)  # vs squared returns
+    qlike_60: Mapped[float | None] = mapped_column(Float)  # trailing 60 sessions (champion pick)
+    rmse_vol: Mapped[float | None] = mapped_column(Float)
+    var95_breach_rate: Mapped[float | None] = mapped_column(Float)
+    kupiec_p: Mapped[float | None] = mapped_column(Float)
+    dm_stat_vs_ewma: Mapped[float | None] = mapped_column(Float)
+    dm_p: Mapped[float | None] = mapped_column(Float)
+    is_champion: Mapped[bool] = mapped_column(Boolean, default=False)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime)
 
 
 class Run(Base):

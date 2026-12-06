@@ -1,7 +1,7 @@
 # MarketPulse developer commands. Run from the repo root.
 PY ?= $(if $(wildcard .venv/bin/python),$(CURDIR)/.venv/bin/python,python3)
 
-.PHONY: install dev-db dev-db-down migrate test demo backfill
+.PHONY: install dev-db dev-db-down migrate test demo backfill backtest
 
 install:  ## create .venv and install the backend with dev extras
 	python3 -m venv .venv
@@ -26,3 +26,6 @@ demo:  ## one demo post-close run with the four fictional companies
 
 backfill:  ## live price history since 2019 for the watchlist and India VIX, with DQ checks
 	cd backend && MODE=live $(PY) -m app.cli etl backfill --since 2019-01-01
+
+backtest:  ## rolling volatility backtest for every eligible ticker -> docs/EVALUATION.md
+	cd backend && MODE=live $(PY) -m app.cli forecast backtest --out ../docs/EVALUATION.md

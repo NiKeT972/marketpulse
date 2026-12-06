@@ -169,3 +169,60 @@ hosts get added when Phase 2 needs them.
 - News analysis is still keyword rules (Phase 4 wires the LLMs), so the live brief is noisy.
 - The cloud environment now also allows nsearchives.nseindia.com, www.nseindia.com and
   news.google.com.
+
+## Phase 3 — Volatility forecasting (6 Dec 2026)
+
+**What was built**
+- `app/forecast/models.py`: five models behind one interface (`fit(history)`, `update(row)`,
+  `forecast(h)`): hist22 (sample variance of the last 22 returns), EWMA (λ 0.94, seeded with the
+  first squared return), GARCH(1,1) and GJR-GARCH(1,1,1) with Student-t errors via `arch`, and
+  LightGBM-HAR (next-day log Parkinson variance from log Parkinson variance over 1/5/22 days, |r|,
+  India VIX and weekday; Duan smearing back to variance). Returns in percent; ex-date returns are
+  skipped.
+- `backtest.py`: rolling one-step-ahead walk-forward over the last 500 sessions; GARCH refit every
+  5 sessions on an expanding window (warm-started), LightGBM every 20 on a trailing 3 years,
+  EWMA/hist22 updated daily. Horizon 1 and horizon 5 (mean variance over 5 days) are stored.
+- `metrics.py`: QLIKE (vs Parkinson and vs r²), RMSE on vol, 95% VaR breaches, Kupiec POF,
+  Diebold–Mariano vs EWMA. `champion.py`: lowest QLIKE over the trailing 60 sessions.
+- Tables `vol_forecasts` (with a database CHECK `fitted_through < day`) and `backtest_results`
+  (migration 0003). `service.py` reads and writes them.
+- Post-close ETL stage 5: forecasts the next session for every eligible ticker, fills today's
+  forecast if a run was missed, and re-scores + re-picks champions on Fridays (or when a ticker has
+  no scores yet).
+- Quant analyst: shock = |r| / champion σ̂ (≥ 2.5 medium, ≥ 3.5 high, ex-dates skipped); regime
+  note (low) when the champion's 5-day σ̂ is above its own 1-year 90th percentile. The sentence
+  names the model ("NTPC fell 1.3%, 0.8× its EWMA forecast of 1.6%"); the finding's `model` field
+  records it. Without a stored forecast (demo companies, < 500 clean sessions) it computes EWMA.
+- CLI `forecast backtest`; `make backtest`.
+
+**Exit check evidence**
+- `make backtest`: 15 tickers × 5 models, 85 s; table in docs/EVALUATION.md.
+- No look-ahead: test_forecast::test_perturbing_day_t_never_changes_the_forecast_for_day_t (a wild
+  day t leaves every forecast for days ≤ t unchanged for all five models, and the next day reacts);
+  the database rejects a forecast whose `fitted_through` is not before its day; a champion picked
+  with day t's data is only used from the next session.
+- Metrics against hand-computed values, GARCH recursion against `arch` (rel 1e-6), champion pick
+  and ties: test_forecast.py, test_forecast_db.py.
+- Post-close forecast step for 15 tickers: 5.3 s (limit 2 min).
+- **Pending your input:** EWMA on ADANIENT vs your CFM spreadsheet on 3 dates. Ours (σ forecast for
+  the day from data up to the previous day, log returns on adjusted close, in %):
+  2023-02-01 5.224%, 2024-06-04 3.232%, 2025-12-01 1.790%.
+- Tests: 108 passed.
+
+**Results worth knowing (honest reading of docs/EVALUATION.md)**
+- EWMA is the strongest single model here: best mean QLIKE (0.423), best on 8 of 15 tickers, VaR
+  breaches 4.9% and no Kupiec rejection. Only 1 ticker shows a model significantly better than EWMA
+  (Diebold–Mariano).
+- GARCH/GJR under-breach (3.3–3.4%): on ADANIENT the 2023 crash pushes the fitted Student-t
+  towards very heavy tails (ν ≈ 2.6), so they over-forecast afterwards.
+- LightGBM-HAR has the lowest RMSE on vol but breaches VaR 7.9% of the time: it targets Parkinson
+  variance, which misses overnight gaps, so its σ̂ is too small for close-to-close VaR. Kept as
+  specified; a close-to-close scaling factor is an easy follow-up if wanted.
+- Champions vary by ticker (EWMA 4, GJR 4, LightGBM 5, GARCH 1, hist22 1), which is the point of
+  re-picking weekly.
+
+**Decisions to review**
+- LightGBM's rv_1/rv_5/rv_22 features are built from Parkinson variance (the target's own scale);
+  the squared-return rv columns in features_daily stay available.
+- LightGBM uses its native API, so scikit-learn is not needed.
+- `statsmodels` from the stack list is not used yet (scipy covers the tests).

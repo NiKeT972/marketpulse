@@ -3,12 +3,12 @@
   run --type pre_market|post_close [--demo] [--date YYYY-MM-DD] [--skip-etl]
   etl run --type pre_market|post_close [--demo] [--date YYYY-MM-DD]
   etl backfill --since 2019-01-01 [--demo] [--date YYYY-MM-DD]
+  forecast backtest [--ticker T1,T2] [--oos 500]
   resume RUN_ID --approve T1,T2 --reject T3 [--by EMAIL]
   expire RUN_ID
   db upgrade
   seed watchlist
 
-Forecasting commands arrive in Phase 3.
 """
 
 from __future__ import annotations
@@ -68,6 +68,38 @@ def _etl(a: argparse.Namespace) -> int:
     return 0 if o.status != "failed" else 1
 
 
+def _forecast(a: argparse.Namespace) -> int:
+    """`forecast backtest`: rolling backtest per ticker, printed as a model x ticker table."""
+    import time
+
+    from app.db import repo
+    from app.db.session import session_scope
+    from app.etl.features import MIN_CLEAN_SESSIONS
+    from app.etl.pipeline import forecast_eligibility
+    from app.forecast import report, service
+
+    t0 = time.monotonic()
+    with session_scope() as s:
+        tickers = _split(a.ticker) or [w.symbol for w in repo.active_tickers(s, demo=False)]
+        elig = forecast_eligibility(s, tickers)
+    results: dict[str, tuple[str, dict]] = {}
+    for t in tickers:
+        if elig.get(t, 0) < MIN_CLEAN_SESSIONS:
+            print(f"{t}: skipped ({elig.get(t, 0)} clean sessions < {MIN_CLEAN_SESSIONS})")
+            continue
+        with session_scope() as s:
+            results[t] = service.run_backtest(s, t, oos=a.oos)
+        print(f"{t}: champion {results[t][0]}", flush=True)
+    md = report.markdown(results, a.oos, time.monotonic() - t0)
+    print()
+    print(md)
+    if a.out:
+        from pathlib import Path
+        Path(a.out).write_text(md)
+        print(f"written to {a.out}")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="app.cli", description="MarketPulse command line")
     p.add_argument("-v", "--verbose", action="store_true")
@@ -101,6 +133,12 @@ def main(argv: list[str] | None = None) -> int:
     sd = sub.add_parser("seed", help="seed reference data")
     sd.add_argument("what", choices=["watchlist"])
 
+    fb = sub.add_parser("forecast", help="volatility forecasting")
+    fb.add_argument("action", choices=["backtest"])
+    fb.add_argument("--ticker", default="", help="comma-separated; default all eligible")
+    fb.add_argument("--oos", type=int, default=500, help="out-of-sample sessions")
+    fb.add_argument("--out", default=None, help="write the table to this markdown file")
+
     a = p.parse_args(argv)
     logging.basicConfig(level=logging.INFO if a.verbose else logging.WARNING,
                         format="%(levelname)s %(name)s: %(message)s")
@@ -126,6 +164,8 @@ def main(argv: list[str] | None = None) -> int:
 
     if a.cmd == "etl":
         return _etl(a)
+    if a.cmd == "forecast":
+        return _forecast(a)
 
     from app import runner
 

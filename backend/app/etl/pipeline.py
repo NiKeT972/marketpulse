@@ -7,8 +7,8 @@ Filings are loaded before prices so a same-day corporate action explains a DQ-7 
 - backfill:   filings (for corporate actions), prices and features from a start date; no news.
 
 One source failing never fails the others; one ticker failing a check is marked "not analysed"
-for runs on that session (`blocked`). Every write is idempotent. Forecasting (stage 5) is added in
-Phase 3.
+for runs on that session (`blocked`). Every write is idempotent. Stage 5 (post_close) writes volatility
+forecasts (DESIGN §4B).
 """
 
 from __future__ import annotations
@@ -355,6 +355,28 @@ def forecast_eligibility(s: Session, tickers: list[str]) -> dict[str, int]:
     return {t: got.get(t, 0) for t in tickers}
 
 
+# --- forecasting (stage 5) -------------------------------------------------------------------
+
+
+def _forecast_stage(r: _Run, tickers: list[str], session_date: date) -> None:
+    """Tomorrow's volatility forecasts per eligible ticker; Fridays also re-pick champions."""
+    import time as _time
+
+    from app.forecast import service
+
+    t0 = _time.monotonic()
+    out: dict[str, Any] = {}
+    for t in tickers:
+        try:
+            with session_scope() as s:
+                out[t] = service.daily_step(s, t, session_date)
+        except Exception as exc:  # noqa: BLE001 - one ticker never fails the run
+            log.exception("forecast failed for %s", t)
+            r.errors.append(f"forecast {t}: {exc}")
+            out[t] = {"error": str(exc)}
+    r.counts["forecast"] = {"tickers": out, "seconds": round(_time.monotonic() - t0, 1)}
+
+
 # --- orchestration ---------------------------------------------------------------------------
 
 
@@ -402,6 +424,8 @@ def run_etl(
         r.counts["forecast_eligible"] = sorted(t for t, n in elig.items()
                                                if n >= features.MIN_CLEAN_SESSIONS)
         r.counts["clean_sessions"] = elig
+    if prices_ok and run_type == "post_close":
+        _forecast_stage(r, r.counts["forecast_eligible"], session_date)
     with session_scope() as s:
         r.counts["raw_purged"] = load.purge_raw(s, now)
 
