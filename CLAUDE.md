@@ -50,7 +50,10 @@ Scheduled runs: GitHub Actions (never an in-process scheduler). API: Render free
 - `python -m app.cli resume RUN_ID --approve T1 --reject T2 [--by EMAIL]`
 - `python -m app.cli expire RUN_ID`
 - `python -m app.cli db upgrade`, `python -m app.cli seed watchlist`
-- Planned: `etl run --type post_close`, `etl backfill --since 2019-01-01` (Phase 2),
-  `forecast backtest` (Phase 3)
+- `make backfill` — live price history since 2019 (15 tickers + India VIX) with DQ checks
+- `python -m app.cli run ... --skip-etl` — analyse what the database already holds
+- `python -m app.cli etl run --type pre_market|post_close [--demo] [--date YYYY-MM-DD]`
+- `python -m app.cli etl backfill --since 2019-01-01 [--demo] [--date YYYY-MM-DD]`
+- Planned: `forecast backtest` (Phase 3)
 
 Keep this list in sync with the Makefile as commands are added.

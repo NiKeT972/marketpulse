@@ -100,12 +100,19 @@ def build_bundle(s: Session, run: Run, wl: Watchlist, session_date: date) -> Bun
 
 
 def load_data(state: RunState) -> dict[str, Any]:
-    """Build one bundle per ticker. A failure on one ticker becomes that bundle's error (F17)."""
+    """Build one bundle per ticker from the database only. A ticker that failed a blocking DQ check
+    or raised while loading gets an error bundle; the rest carry on (F17)."""
     sd = date.fromisoformat(state["session_date"])
     bundles: dict[str, dict[str, Any]] = {}
     with session_scope() as s:
         run = s.get(Run, state["run_id"])
+        blocked = repo.blocked_tickers(s, sd, state.get("mode", run.mode))
         for t in state["tickers"]:
+            if t in blocked:  # failed a blocking data-quality check in this session's ETL
+                bundles[t] = Bundle(ticker=t, name=t, session_date=sd.isoformat(),
+                                    error="data quality failed: " + ", ".join(sorted(blocked[t]))
+                                    ).model_dump()
+                continue
             try:
                 wl = s.get(Watchlist, t)
                 if wl is None:

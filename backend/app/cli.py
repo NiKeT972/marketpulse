@@ -1,12 +1,14 @@
 """Command line: `python -m app.cli <command>`.
 
-  run --type pre_market|post_close [--demo] [--date YYYY-MM-DD]
+  run --type pre_market|post_close [--demo] [--date YYYY-MM-DD] [--skip-etl]
+  etl run --type pre_market|post_close [--demo] [--date YYYY-MM-DD]
+  etl backfill --since 2019-01-01 [--demo] [--date YYYY-MM-DD]
   resume RUN_ID --approve T1,T2 --reject T3 [--by EMAIL]
   expire RUN_ID
   db upgrade
   seed watchlist
 
-ETL and forecasting commands arrive in Phases 2 and 3.
+Forecasting commands arrive in Phase 3.
 """
 
 from __future__ import annotations
@@ -36,6 +38,36 @@ def _print_outcome(o) -> None:  # noqa: ANN001
         print(o.report)
 
 
+def _etl(a: argparse.Namespace) -> int:
+    """`etl run` / `etl backfill`: load and check data, print the summary."""
+    import json
+
+    from app.calendar import IST, ist_date, previous_trading_day, session_date_for
+    from app.demo.fixtures import DemoExtractor
+    from app.etl.extract.live import LiveExtractor
+    from app.etl.pipeline import dq_summary, run_etl
+    from app.timeutil import utcnow
+
+    mode = "demo" if a.demo else get_settings().mode
+    today = a.date or ist_date(utcnow())
+    if a.action == "backfill":
+        # Up to the last session that has closed (today's only after 16:00 IST).
+        closed = a.date is not None or utcnow().astimezone(IST).hour >= 16
+        run_type = "backfill"
+        sd = today if (closed and session_date_for("post_close", today)) else previous_trading_day(today)
+    else:
+        run_type, sd = a.type, session_date_for(a.type, today) or today
+    x = DemoExtractor(sd) if mode == "demo" else LiveExtractor()
+    o = run_etl(run_type, sd, mode=mode, extractor=x,
+                since=a.since if run_type == "backfill" else None)
+    print(f"etl {o.etl_run_id}: {o.status} (session {sd})")
+    print(json.dumps(o.counts, indent=2, default=str))
+    print("dq_results:", json.dumps(dq_summary(o.results)))
+    if o.blocked:
+        print("not analysed this session:", json.dumps(o.blocked))
+    return 0 if o.status != "failed" else 1
+
+
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="app.cli", description="MarketPulse command line")
     p.add_argument("-v", "--verbose", action="store_true")
@@ -45,6 +77,14 @@ def main(argv: list[str] | None = None) -> int:
     r.add_argument("--type", required=True, choices=["pre_market", "post_close"])
     r.add_argument("--demo", action="store_true", help="fictional companies only")
     r.add_argument("--date", type=date.fromisoformat, help="treat this IST date as today")
+    r.add_argument("--skip-etl", action="store_true", help="analyse what the database holds")
+
+    e = sub.add_parser("etl", help="run the data pipeline without the agents")
+    e.add_argument("action", choices=["run", "backfill"])
+    e.add_argument("--type", choices=["pre_market", "post_close"], default="post_close")
+    e.add_argument("--since", type=date.fromisoformat, default=date(2019, 1, 1))
+    e.add_argument("--demo", action="store_true", help="fictional companies only")
+    e.add_argument("--date", type=date.fromisoformat, help="treat this IST date as today")
 
     rs = sub.add_parser("resume", help="approve or reject a paused run's alerts")
     rs.add_argument("run_id")
@@ -84,11 +124,14 @@ def main(argv: list[str] | None = None) -> int:
         print("watchlist seeded (15 tickers)")
         return 0
 
+    if a.cmd == "etl":
+        return _etl(a)
+
     from app import runner
 
     if a.cmd == "run":
         mode = "demo" if a.demo else get_settings().mode
-        o = runner.start_run(a.type, mode=mode, today=a.date)
+        o = runner.start_run(a.type, mode=mode, today=a.date, skip_etl=a.skip_etl)
         _print_outcome(o)
         return 0
     if a.cmd == "resume":

@@ -22,7 +22,7 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
 )
-from sqlalchemy.dialects.postgresql import ARRAY
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 from sqlalchemy.types import TypeDecorator
 
@@ -60,6 +60,77 @@ class Watchlist(Base):
     must_match: Mapped[list[str]] = mapped_column(ARRAY(Text), default=list)
     active: Mapped[bool] = mapped_column(Boolean, default=True)
     is_demo: Mapped[bool] = mapped_column(Boolean, default=False)
+    kind: Mapped[str] = mapped_column(String(10), default="equity", server_default="equity")
+
+
+class EtlRun(Base):
+    """One pipeline run (DESIGN §4A). `counts` holds rows in/out per stage."""
+
+    __tablename__ = "etl_runs"
+
+    etl_run_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    run_id: Mapped[str | None] = mapped_column(String(64), index=True)
+    run_type: Mapped[str] = mapped_column(String(20))
+    session_date: Mapped[date | None] = mapped_column(Date, index=True)
+    mode: Mapped[str] = mapped_column(String(10), default="live")
+    started_at: Mapped[datetime] = mapped_column(UTCDateTime)
+    finished_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+    status: Mapped[str] = mapped_column(String(20))
+    counts: Mapped[dict] = mapped_column(JSONB, default=dict)
+    error: Mapped[str | None] = mapped_column(Text)
+
+
+class DqResult(Base):
+    __tablename__ = "dq_results"
+
+    etl_run_id: Mapped[str] = mapped_column(ForeignKey("etl_runs.etl_run_id"), primary_key=True)
+    check_id: Mapped[str] = mapped_column(String(10), primary_key=True)
+    ticker: Mapped[str] = mapped_column(String(32), primary_key=True)  # "*" for feed-wide checks
+    level: Mapped[str] = mapped_column(String(10))  # error | warn
+    passed: Mapped[bool] = mapped_column(Boolean)
+    detail: Mapped[dict] = mapped_column(JSONB, default=dict)
+
+
+class Quarantine(Base):
+    __tablename__ = "quarantine"
+    __table_args__ = (UniqueConstraint("source", "natural_key", "etl_run_id", name="uq_quarantine"),)
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    etl_run_id: Mapped[str] = mapped_column(ForeignKey("etl_runs.etl_run_id"), index=True)
+    source: Mapped[str] = mapped_column(String(20))
+    natural_key: Mapped[str] = mapped_column(Text)
+    check_id: Mapped[str] = mapped_column(String(10))
+    reason: Mapped[str] = mapped_column(Text)
+    row: Mapped[dict] = mapped_column(JSONB)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime)
+
+
+class RawPayload(Base):
+    """Raw source responses, kept 30 days so a run can be replayed."""
+
+    __tablename__ = "raw_payloads"
+
+    source: Mapped[str] = mapped_column(String(40), primary_key=True)
+    fetched_at: Mapped[datetime] = mapped_column(UTCDateTime, primary_key=True)
+    etl_run_id: Mapped[str] = mapped_column(ForeignKey("etl_runs.etl_run_id"), index=True)
+    url: Mapped[str | None] = mapped_column(Text)
+    payload: Mapped[str] = mapped_column(Text)
+
+
+class FeatureDaily(Base):
+    """Per-ticker daily features. Returns in percent, variances in percent squared."""
+
+    __tablename__ = "features_daily"
+
+    ticker: Mapped[str] = mapped_column(ForeignKey("watchlist.symbol"), primary_key=True)
+    day: Mapped[date] = mapped_column(Date, primary_key=True)
+    log_ret: Mapped[float | None] = mapped_column(Float)
+    sq_ret: Mapped[float | None] = mapped_column(Float)
+    parkinson_var: Mapped[float | None] = mapped_column(Float)
+    rv_5: Mapped[float | None] = mapped_column(Float)
+    rv_22: Mapped[float | None] = mapped_column(Float)
+    india_vix: Mapped[float | None] = mapped_column(Float)
+    is_ex_date: Mapped[bool] = mapped_column(Boolean, default=False)
 
 
 class Run(Base):
@@ -108,7 +179,7 @@ class NewsItem(Base):
     source: Mapped[str] = mapped_column(String(200))
     tier: Mapped[int] = mapped_column(SmallInteger)
     published_at: Mapped[datetime] = mapped_column(UTCDateTime, index=True)
-    first_seen_run: Mapped[str] = mapped_column(ForeignKey("runs.run_id"), index=True)
+    first_seen_run: Mapped[str] = mapped_column(ForeignKey("etl_runs.etl_run_id"), index=True)
     first_seen_at: Mapped[datetime] = mapped_column(UTCDateTime)
     embedding: Mapped[list[float] | None] = mapped_column(Vector(EMBED_DIM))
 
@@ -121,11 +192,12 @@ class Filing(Base):
     ticker: Mapped[str] = mapped_column(ForeignKey("watchlist.symbol"), index=True)
     url: Mapped[str] = mapped_column(Text)
     published_at: Mapped[datetime] = mapped_column(UTCDateTime)
+    source: Mapped[str] = mapped_column(String(20), default="nse_rss", server_default="nse_rss")
     subject: Mapped[str] = mapped_column(Text)
     details: Mapped[str | None] = mapped_column(Text)
     event_hint: Mapped[str | None] = mapped_column(String(40))
     ex_date: Mapped[date | None] = mapped_column(Date)
-    first_seen_run: Mapped[str] = mapped_column(ForeignKey("runs.run_id"), index=True)
+    first_seen_run: Mapped[str] = mapped_column(ForeignKey("etl_runs.etl_run_id"), index=True)
     first_seen_at: Mapped[datetime] = mapped_column(UTCDateTime)
     embedding: Mapped[list[float] | None] = mapped_column(Vector(EMBED_DIM))
 

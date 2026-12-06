@@ -12,6 +12,7 @@ from collections.abc import Sequence
 
 from app.agents.prompts import filings_prompt, news_prompt, validate_citations
 from app.agents.schemas import Bundle, FilingAnalysis, Finding, NewsAnalysis
+from app.etl.events import FILING_RULES
 from app.llm import LLMClient, call_structured
 
 # --- rules baselines -------------------------------------------------------------------------
@@ -32,25 +33,6 @@ STRONG_WORDS = re.compile(
     re.IGNORECASE,
 )
 
-FILING_RULES: list[tuple[str, re.Pattern[str], str, str]] = [
-    # (event_type, pattern, signal, impact)
-    ("bonus", re.compile(r"\bbonus\b", re.I), "neutral", "low"),
-    ("split", re.compile(r"\b(split|sub-?division)\b", re.I), "neutral", "low"),
-    ("demerger", re.compile(r"\bde-?merger\b", re.I), "neutral", "medium"),
-    ("dividend", re.compile(r"\bdividend\b", re.I), "positive", "low"),
-    ("results", re.compile(r"\b(financial results|quarterly results)\b", re.I), "neutral", "medium"),
-    ("order_win", re.compile(r"\b(award of order|order win|bagging|receipt of order)\b", re.I),
-     "positive", "medium"),
-    ("acquisition", re.compile(r"\b(acquisition|amalgamation|merger)\b", re.I), "neutral", "medium"),
-    ("fund_raise", re.compile(r"\b(qip|preferential issue|rights issue|fund rais)", re.I),
-     "neutral", "low"),
-    ("rating", re.compile(r"\bcredit rating\b", re.I), "neutral", "low"),
-    ("management_change", re.compile(r"\b(resignation|appointment|cessation)\b", re.I),
-     "neutral", "low"),
-    ("regulatory", re.compile(r"\b(penalty|show cause|sebi order|rbi)\b", re.I), "negative", "high"),
-    ("litigation", re.compile(r"\b(litigation|dispute|court|tribunal)\b", re.I), "negative", "medium"),
-    ("board_meeting", re.compile(r"\bboard meeting\b", re.I), "neutral", "none"),
-]
 IMPACT_ORDER = ["none", "low", "medium", "high"]
 
 

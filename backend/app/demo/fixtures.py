@@ -20,10 +20,9 @@ import random
 from datetime import date, datetime, time
 from typing import Any
 
-from sqlalchemy.orm import Session
-
 from app.calendar import IST, trading_days
-from app.db import repo
+from app.etl.extract.live import Raw
+from app.etl.extract.nse_rss import FilingsParse, WatchItem
 from app.etl.relevance import is_relevant, source_tier
 
 HISTORY_START = date(2025, 1, 1)
@@ -51,7 +50,8 @@ BY_SYMBOL = {c["symbol"]: c for c in COMPANIES}
 
 def watchlist_rows() -> list[dict[str, Any]]:
     return [{"symbol": c["symbol"], "name": c["name"], "yf_symbol": None, "aliases": c["aliases"],
-             "must_match": c["must_match"], "active": True, "is_demo": True} for c in COMPANIES]
+             "must_match": c["must_match"], "active": True, "is_demo": True,
+             "kind": "equity"} for c in COMPANIES]
 
 
 def _daily_return(symbol: str, day: date, vol: float) -> float:
@@ -123,22 +123,41 @@ def filing_rows(session_date: date) -> list[dict[str, Any]]:
         {"ticker": "ACMEINFRA", "url": f"{EXCHANGE}/ann/{tag}/acme-order",
          "published_at": _at(d, 11, 30), "subject": "Award of Order / Receipt of Order",
          "details": "Letter of award for a ₹1,850 crore highway project (fictional).",
-         "event_hint": "order_win", "ex_date": None},
+         "event_hint": "order_win", "ex_date": None, "source": "demo"},
         {"ticker": "ZENFOODS", "url": f"{EXCHANGE}/ann/{tag}/zen-bonus",
          "published_at": _at(d, 8, 45), "subject": "Bonus issue 1:1 - record date",
          "details": "Allotment of bonus shares in the ratio 1:1 (fictional).",
-         "event_hint": "bonus", "ex_date": session_date},
+         "event_hint": "bonus", "ex_date": session_date, "source": "demo"},
     ]
 
 
-def ingest(s: Session, run_id: str, session_date: date) -> dict[str, int]:
-    """Load the demo watchlist and scenario idempotently. Returns rows newly inserted per table."""
-    repo.upsert_watchlist(s, watchlist_rows())
-    bars = sum(repo.insert_price_bars(s, price_rows(c["symbol"], session_date)) for c in COMPANIES)
-    must = {c["symbol"]: c["must_match"] for c in COMPANIES}
-    news = [n for n in news_rows(session_date) if is_relevant(n["title"], must[n["ticker"]])]
-    return {
-        "price_bars": bars,
-        "news_items": repo.insert_news(s, news, run_id),
-        "filings": repo.insert_filings(s, filing_rows(session_date), run_id),
-    }
+class DemoExtractor:
+    """The ETL extractor for demo mode: the same interface as LiveExtractor, fictional data only.
+
+    `prices` returns the full synthetic history through `end` (it ignores `start`) so a first demo
+    run has enough bars for the quant metrics; re-loading it is idempotent.
+    """
+
+    name = "demo"
+
+    def prices(self, symbols: dict[str, str], start: date, end: date) -> tuple[list[dict[str, Any]], list[Raw]]:
+        rows = [r for sym in symbols.values() if sym in BY_SYMBOL
+                for r in price_rows(sym, end)]
+        return rows, []
+
+    def news(self, item: WatchItem) -> tuple[list[dict[str, Any]], int, list[Raw]]:
+        rows = [n for n in self._news if n["ticker"] == item.symbol]
+        keep = [n for n in rows if is_relevant(n["title"], item.must_match)]
+        return keep, len(rows) - len(keep), []
+
+    def filings(self, watch: list[WatchItem]) -> tuple[FilingsParse, list[Raw]]:
+        names = {w.symbol for w in watch}
+        rows = [f for f in filing_rows(self.session_date) if f["ticker"] in names]
+        return FilingsParse(rows=rows, total=len(rows), unmatched_near=[]), []
+
+    def bhavcopy(self, day: date) -> tuple[dict[str, dict[str, Any]] | None, list[Raw]]:
+        return None, []  # the fictional companies have no exchange file
+
+    def __init__(self, session_date: date) -> None:
+        self.session_date = session_date
+        self._news = news_rows(session_date)

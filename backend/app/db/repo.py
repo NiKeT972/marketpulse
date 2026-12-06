@@ -46,45 +46,45 @@ def upsert_watchlist(s: Session, rows: Iterable[dict[str, Any]]) -> None:
         ))
 
 
+def insert_watchlist_missing(s: Session, rows: Iterable[dict[str, Any]]) -> None:
+    """Seed rows that are not there yet; never overwrite edits made later."""
+    for r in rows:
+        s.execute(insert(Watchlist).values(**r).on_conflict_do_nothing(
+            index_elements=[Watchlist.symbol]))
+
+
 def active_tickers(s: Session, demo: bool) -> list[Watchlist]:
-    q = select(Watchlist).where(Watchlist.active.is_(True), Watchlist.is_demo.is_(demo))
+    q = select(Watchlist).where(Watchlist.active.is_(True), Watchlist.is_demo.is_(demo),
+                                Watchlist.kind == "equity")
     return list(s.scalars(q.order_by(Watchlist.symbol)))
 
 
 # --- ingestion (idempotent) ------------------------------------------------------------------
 
 
-def insert_price_bars(s: Session, rows: Sequence[dict[str, Any]]) -> int:
-    """Insert bars keyed by (ticker, day); existing bars are left unchanged."""
-    if not rows:
-        return 0
-    now = utcnow()
-    res = s.execute(
-        insert(PriceBar).values([{**r, "ingested_at": now} for r in rows])
-        .on_conflict_do_nothing(index_elements=[PriceBar.ticker, PriceBar.day])
-        .returning(PriceBar.day)
-    )
-    return len(res.all())
-
-
-def insert_news(s: Session, rows: Sequence[dict[str, Any]], run_id: str) -> int:
-    """Insert headlines keyed by URL hash. A known URL keeps its original first_seen_run (F8)."""
+def insert_news(s: Session, rows: Sequence[dict[str, Any]], etl_run_id: str) -> int:
+    """Insert headlines keyed by URL hash. A known URL keeps its first_seen_run/at (F8)."""
     if not rows:
         return 0
     now = utcnow()
     values = [{**r, "url_hash": url_hash(r["url"]), "published_at": ensure_aware(r["published_at"]),
-               "first_seen_run": run_id, "first_seen_at": now} for r in rows]
+               "first_seen_run": etl_run_id, "first_seen_at": now} for r in rows]
     res = s.execute(insert(NewsItem).values(values).on_conflict_do_nothing(
         index_elements=[NewsItem.url_hash]).returning(NewsItem.url_hash))
     return len(res.all())
 
 
-def insert_filings(s: Session, rows: Sequence[dict[str, Any]], run_id: str) -> int:
-    """Insert filings keyed by (ticker, url, published_at); known ones keep first_seen_run."""
+FILING_COLS = ("ticker", "url", "published_at", "subject", "details", "event_hint", "ex_date",
+               "source")
+
+
+def insert_filings(s: Session, rows: Sequence[dict[str, Any]], etl_run_id: str) -> int:
+    """Insert filings keyed by (ticker, url, published_at); known ones keep first_seen_run/at."""
     if not rows:
         return 0
     now = utcnow()
-    values = [{**r, "published_at": ensure_aware(r["published_at"]), "first_seen_run": run_id,
+    values = [{**{k: r.get(k) for k in FILING_COLS if k in r},
+               "published_at": ensure_aware(r["published_at"]), "first_seen_run": etl_run_id,
                "first_seen_at": now} for r in rows]
     res = s.execute(insert(Filing).values(values).on_conflict_do_nothing(
         constraint="uq_filings_natural").returning(Filing.id))
@@ -118,9 +118,14 @@ def novelty_cutoff(s: Session, run: Run) -> datetime | None:
 
 
 def _new_since(model: type[NewsItem] | type[Filing], ticker: str, cutoff: datetime | None) -> Any:
-    q = select(model).join(Run, Run.run_id == model.first_seen_run).where(model.ticker == ticker)
+    """Items first ingested after the previous analysed run started (F8).
+
+    The ETL for a run always finishes before that run starts, so items loaded for the previous
+    run are older than its start, and items loaded for this run are newer.
+    """
+    q = select(model).where(model.ticker == ticker)
     if cutoff is not None:
-        q = q.where(Run.started_at > cutoff)
+        q = q.where(model.first_seen_at > cutoff)
     return q.order_by(model.published_at)
 
 
@@ -129,7 +134,9 @@ def new_news(s: Session, ticker: str, cutoff: datetime | None) -> list[NewsItem]
 
 
 def new_filings(s: Session, ticker: str, cutoff: datetime | None) -> list[Filing]:
-    return list(s.scalars(_new_since(Filing, ticker, cutoff)))
+    """New exchange filings. Seeded reference records (source "seed") only inform DQ-7."""
+    q = _new_since(Filing, ticker, cutoff).where(Filing.source != "seed")
+    return list(s.scalars(q))
 
 
 def recent_bars(s: Session, ticker: str, through: date, sessions: int = 130) -> list[Bar]:
@@ -145,6 +152,26 @@ def ex_dates(s: Session, ticker: str, around: date, days: int = 400) -> set[date
         Filing.event_hint.in_(EX_DATE_EVENTS),
         Filing.ex_date.between(around - timedelta(days=days), around + timedelta(days=7)))
     return set(s.scalars(q))
+
+
+def blocked_tickers(s: Session, session_date: date, mode: str) -> dict[str, list[str]]:
+    """Tickers that failed a blocking DQ check in the latest price ETL for this session."""
+    from app.db.models import DqResult, EtlRun
+    from app.etl.checks import BLOCKING
+
+    etl_id = s.scalar(select(EtlRun.etl_run_id).where(
+        EtlRun.session_date == session_date, EtlRun.mode == mode,
+        EtlRun.run_type.in_(("post_close", "backfill")), EtlRun.status != "running")
+        .order_by(EtlRun.started_at.desc()).limit(1))
+    if etl_id is None:
+        return {}
+    q = select(DqResult.ticker, DqResult.check_id).where(
+        DqResult.etl_run_id == etl_id, DqResult.passed.is_(False), DqResult.level == "error",
+        DqResult.check_id.in_(BLOCKING))
+    out: dict[str, list[str]] = {}
+    for t, c in s.execute(q):
+        out.setdefault(t, []).append(c)
+    return out
 
 
 # --- findings and verdicts (persisted before the approval gate, F10) -------------------------

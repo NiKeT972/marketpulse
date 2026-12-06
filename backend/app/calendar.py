@@ -28,6 +28,20 @@ def is_trading_day(d: date) -> bool:
     return d.weekday() < 5 and d not in _nse_holidays(d.year)
 
 
+# Special one-off sessions on otherwise closed days: Diwali muhurat trading and the
+# Union Budget Saturday session. Bars on these days are real (checked against Yahoo history);
+# they are allowed by DQ-5 but never required by DQ-6, and no run is scheduled on them.
+SPECIAL_SESSIONS: frozenset[date] = frozenset({
+    date(2019, 10, 27), date(2020, 11, 14), date(2021, 11, 4), date(2022, 10, 24),
+    date(2023, 11, 12), date(2024, 11, 1), date(2025, 2, 1), date(2025, 10, 21),
+})
+
+
+def is_session_day(d: date) -> bool:
+    """True if a price bar may legitimately exist for `d` (trading day or special session)."""
+    return is_trading_day(d) or d in SPECIAL_SESSIONS
+
+
 def holiday_name(d: date) -> str | None:
     """The NSE holiday name for `d`, 'weekend', or None on a trading day."""
     if d.weekday() >= 5:

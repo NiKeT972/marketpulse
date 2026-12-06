@@ -117,17 +117,41 @@ def test_rerun_does_not_reanalyse_or_realert(db):  # F8
 
 
 def test_ingestion_is_idempotent(db):  # rule 7
-    with session_scope() as s:
-        s.add(Run(run_id="r1", run_type="post_close", status="running", graph_version="x",
-                  started_at=datetime.now(timezone.utc)))
-    with session_scope() as s:
-        first = demo.ingest(s, "r1", TODAY)
+    from app.etl.pipeline import run_etl
+
+    def etl():
+        return run_etl("post_close", TODAY, mode="demo", extractor=demo.DemoExtractor(TODAY),
+                       now=datetime(2026, 12, 3, 18, 0, tzinfo=timezone.utc))
+
+    first = etl()
     totals = (count(PriceBar), count(NewsItem), count(Filing))
-    with session_scope() as s:
-        again = demo.ingest(s, "r1", TODAY)
-    assert first["news_items"] == 6 and first["filings"] == 2  # the cyclone story is filtered out
-    assert again == {"price_bars": 0, "news_items": 0, "filings": 0}
+    again = etl()
+    assert first.counts["news"]["inserted"] == 6 and first.counts["filings"]["inserted"] == 2
+    assert first.counts["news"]["dropped_irrelevant"] == 1  # the cyclone story is filtered out
+    assert again.counts["news"]["inserted"] == 0 and again.counts["filings"]["inserted"] == 0
+    assert again.counts["prices"]["inserted"] == 0 and again.counts["prices"]["updated"] == 0
+    assert again.counts["features"]["inserted"] == 0 and again.counts["features"]["updated"] == 0
     assert (count(PriceBar), count(NewsItem), count(Filing)) == totals
+    assert first.status == again.status == "ok", first.results
+
+
+def test_dq_blocked_ticker_gets_an_error_verdict(db, monkeypatch):  # rule 8
+    real = demo.price_rows
+
+    def stale(symbol, sd):  # VAYUMOTORS repeats the same bar: DQ-9 blocks it
+        rows = real(symbol, sd)
+        if symbol == "VAYUMOTORS":
+            for r in rows[-3:]:
+                r.update({k: rows[-4][k] for k in ("open", "high", "low", "close", "volume")})
+        return rows
+
+    monkeypatch.setattr(demo, "price_rows", stale)
+    out = runner.start_run("post_close", mode="demo", today=TODAY, deps=deps())
+    assert out.status == "paused"
+    with session_scope() as s:
+        v = s.get(VerdictRow, (out.run_id, "VAYUMOTORS"))
+        assert v.severity == "error" and "DQ-9" in v.rationale
+        assert s.get(VerdictRow, (out.run_id, "BHARATFIN")).severity == "high"
 
 
 def test_one_ticker_failing_never_fails_the_run(db, monkeypatch):  # F17

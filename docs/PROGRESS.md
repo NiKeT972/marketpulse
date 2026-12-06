@@ -68,7 +68,7 @@ test_llm), approval expiry (`expire` command), a minimal API (`/health`, `/runs`
 **Notes for review**
 - Analysts and the critic run on rules until Phase 4 wires Groq; every finding says `method=rules`.
 - The quant sigma is a 60-day historical vol placeholder until Phase 3's champion model.
-- Live mode refuses to run until the Phase 2 ETL exists (`--demo` works).
+- Live mode refused to run until the Phase 2 ETL existed (now superseded, see Phase 2).
 - The API has **no auth yet** (F12 is Phase 5). Do not deploy it before then.
 - Added columns beyond DESIGN §5: `runs.brief_md`, `runs.mode`, `watchlist.yf_symbol`,
   `watchlist.is_demo`, `verdicts.already_alerted/event_type/evidence_ids/method/model`,
@@ -86,3 +86,86 @@ on 5 Dec: ADANIENT.NS, TMPV.NS and ^INDIAVIX each returned 10 sessions through 4
 India VIX is available from Yahoo (`^INDIAVIX`), so no NSE fallback is needed for it.
 The cloud environment "marketpulse" allows only the Yahoo Finance hosts so far; NSE and Google News
 hosts get added when Phase 2 needs them.
+
+## Phase 2 — ETL pipeline and data quality (6 Dec 2026)
+
+**What was built**
+- `app/etl/pipeline.py`: staged pipeline (extract → validate → load → features → record) for
+  `pre_market` (news + filings), `post_close` (filings, news, prices + India VIX, bhavcopy
+  cross-check, features) and `backfill` (filings, prices, features). Each execution is an
+  `etl_runs` row with per-stage counts; check results go to `dq_results`, bad rows to
+  `quarantine`, raw payloads to `raw_payloads` (purged after 30 days), features to
+  `features_daily` (log return, squared return, Parkinson variance, rv_5, rv_22, India VIX,
+  ex-date flag). Migration `0002`.
+- Extractors (`app/etl/extract/`): Yahoo Finance via yfinance (batched, retries), Google News RSS
+  per ticker (aliases + `must_match` filter, outlet suffix stripped, source tier), NSE
+  announcements RSS, NSE bhavcopy (UDiFF format from 8 Jul 2024 and the legacy archive before).
+  `DemoExtractor` serves the four fictional companies through the same interface.
+- The 12 checks in `app/etl/checks.py`. Blocking (ticker "not analysed" for that session):
+  DQ-1, 2, 3, 5, 6, 7, 9. Warnings: DQ-4, 8, 11, 12. DQ-10 quarantines bad items only.
+- Runs now load data first: `start_run` checks the holiday calendar, runs the ETL, then creates
+  the run row (so its start time is after the ETL, which novelty relies on), and `load_data`
+  reads only from Postgres. A DQ-blocked ticker gets an error verdict listed in the brief.
+- CLI: `etl run`, `etl backfill`, `run --skip-etl`; `make backfill`.
+
+**Exit check evidence**
+- Live backfill since 2019-01-01 (`etl-2026-12-04-backfill-f7d9c148`, status `ok`): 30,677 bars
+  for 15 tickers + ^INDIAVIX (from 2019-01-01, 1,938 VIX days); 29,763 feature rows. All 15
+  tickers have ≥ 500 clean returns and are forecast-eligible (1,957 each; ETERNAL 1,324 since its
+  2021 listing; TMPV 1,950).
+- dq_results for that backfill:
+
+  | Check | Passed | Failed |
+  | --- | --- | --- |
+  | DQ-1 freshness | 15 | 0 |
+  | DQ-2 uniqueness | 16 | 0 |
+  | DQ-3 OHLC | 16 | 0 |
+  | DQ-4 volume (warn) | 1 | 15 |
+  | DQ-5 calendar | 16 | 0 |
+  | DQ-6 gaps | 15 | 0 |
+  | DQ-7 jumps | 15 | 0 |
+  | DQ-9 stale | 15 | 0 |
+  | DQ-11 filing match (warn) | 0 | 1 |
+
+- Re-running the same backfill: 0 bars inserted, 0 updated, 0 features inserted or updated;
+  table counts unchanged (`etl-2026-12-04-backfill-c97a1f33`). Test:
+  test_etl_pipeline::test_rerunning_a_day_changes_nothing, test_runs::test_ingestion_is_idempotent.
+- Every check has a passing and a failing test (tests/test_dq_checks.py). DQ-7 on the recorded
+  TMPV demerger (test_tmpv_demerger_is_an_ex_date_not_a_crash) and on ADANIENT's real Jan/Feb 2023
+  crash confirmed by the recorded 1 Feb 2023 bhavcopy.
+- A live post-close run for 4 Dec 2026 completed end to end (ETL `ok`: 681 headlines in,
+  206 dropped by the relevance filter, 468 stored; brief with footer).
+- Tests: 94 passed (`make test`).
+
+**Decisions to review**
+- **DQ-7 as written would quarantine real crashes** (ADANIENT has 12 real moves > 15% since 2019,
+  e.g. −28% on 1 Feb 2023). Implemented: a jump within ±3 days of a split/bonus/demerger is an
+  ex-date (kept, return nulled in features); a jump the NSE bhavcopy shows too (returns agree
+  within 1 point) is a real move (kept); anything else is quarantined and blocks the ticker.
+  Bhavcopy is compared on returns, not price levels, because Yahoo restates history for later
+  bonuses. Old bhavcopies use former symbols (TATAMOTORS → TMPV, ZOMATO → ETERNAL); mapped in
+  `corporate_actions.FORMER_SYMBOLS`.
+- **TMPV demerger (14 Oct 2025)** is unadjusted in Yahoo (−51%). The NSE RSS feed is too recent to
+  know it, so it is a seeded reference record (`corporate_actions.KNOWN_ACTIONS`,
+  `source="seed"`). Seeded records inform DQ-7 but are never analysed as news.
+- **Special sessions** (muhurat trading, the 1 Feb 2025 Budget Saturday) have real Yahoo bars, so
+  DQ-5 allows an explicit list (`calendar.SPECIAL_SESSIONS`).
+- **DQ-10**: naive or future timestamps are quarantined without blocking the ticker; items older
+  than the window (feeds repeat old items) are dropped and counted, not treated as errors.
+- **DQ-4** fails as a warning for all 15 tickers: Yahoo returns zero-volume bars on 18 Mar 2025
+  and 15 Jan 2026 (and a few ETERNAL days). They are kept; worth a look in Phase 3 in case they
+  are holidays Yahoo filled in.
+- **Yahoo float noise**: adj_close changes in the 7th significant digit between downloads; the
+  upsert ignores changes below a relative 1e-6 so a re-run is a true no-op, while real
+  restatements (dividends) still update.
+- Filings are loaded before prices so a same-day bonus explains its own price drop.
+
+**Notes for review**
+- NSE announcements RSS: the item format could only be checked on a weekend (8 items, none for
+  the watchlist; DQ-11 logged a near miss for "Adani Ports…"). The parser is tolerant; check it
+  on a weekday run.
+- Google News answers HTTP 429 under a burst of 15 queries; the retry with backoff recovered
+  every one on 6 Dec.
+- News analysis is still keyword rules (Phase 4 wires the LLMs), so the live brief is noisy.
+- The cloud environment now also allows nsearchives.nseindia.com, www.nseindia.com and
+  news.google.com.
