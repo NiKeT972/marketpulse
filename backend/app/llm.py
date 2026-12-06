@@ -1,4 +1,4 @@
-"""Structured LLM calls with retry, overflow and rules fallback (CLAUDE.md rule 4).
+"""Structured LLM calls with retry, overflow and rules fallback.
 
 `call_structured` walks a chain of clients (e.g. 8B -> 70B -> Scout -> Gemini in Phase 4). Each
 client is retried with exponential backoff; when every client fails, the rules function produces

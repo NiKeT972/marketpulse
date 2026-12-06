@@ -1,4 +1,4 @@
-"""Default live watchlist (BUILD_SPEC seed data). Editable later from the dashboard.
+"""Default live watchlist. Editable later from the dashboard.
 
 `must_match` words must appear in a headline for it to count (F14). TMPV is the old Tata Motors
 (renamed 24 Oct 2025); its history around the demerger is checked by DQ-7 in Phase 2.

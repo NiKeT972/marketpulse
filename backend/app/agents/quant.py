@@ -1,4 +1,4 @@
-"""Deterministic quant analyst. No LLM: numbers are computed in code (CLAUDE.md rule 3).
+"""Deterministic quant analyst. No LLM: numbers are computed in code.
 
 Returns use the adjusted close, so splits, bonuses and dividends do not look like crashes, and a
 session flagged as an ex-date is never alerted on (fault F16).
