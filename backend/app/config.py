@@ -31,8 +31,17 @@ class Settings(BaseSettings):
     resend_api_key: SecretStr | None = None
     owner_email: str | None = None
 
+    langsmith_tracing: bool = True  # traces go to LangSmith only when a key is set as well
+
     approval_threshold: Literal["medium", "high"] = "high"
     max_concurrency: int = 2
+
+    # LLM budget per run (DESIGN §9.1): 8B under 25K tokens, 70B under 15K; overflow models capped.
+    budget_8b_tokens: int = 25_000
+    budget_70b_tokens: int = 15_000
+    budget_overflow_tokens: int = 30_000
+    critic_llm_max_tickers: int = 6
+    use_llm: bool = True  # False forces the rules path (tests, offline runs)
 
     @property
     def psycopg_url(self) -> str:

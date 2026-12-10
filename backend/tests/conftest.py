@@ -14,6 +14,10 @@ TEST_DB = os.environ.get(
 os.environ["DATABASE_URL"] = TEST_DB
 os.environ["MODE"] = "demo"
 os.environ.pop("OWNER_EMAIL", None)
+os.environ["USE_LLM"] = "false"  # tests never call a real model
+os.environ["LANGSMITH_TRACING"] = "false"
+for _k in ("GROQ_API_KEY", "GEMINI_API_KEY", "LANGSMITH_API_KEY"):
+    os.environ.pop(_k, None)
 
 from app.config import get_settings  # noqa: E402
 

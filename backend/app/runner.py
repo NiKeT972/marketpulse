@@ -29,6 +29,7 @@ from app.demo.fixtures import DemoExtractor
 from app.etl.extract.live import Extractor, LiveExtractor
 from app.etl.pipeline import EtlOutcome, run_etl
 from app.timeutil import utcnow
+from app.tracing import configure_tracing, flush_tracing
 
 log = logging.getLogger(__name__)
 
@@ -69,12 +70,30 @@ def checkpointer() -> Iterator[PostgresSaver]:
         yield saver
 
 
-def _config(run_id: str, run_type: str) -> dict[str, Any]:
+def _config(run_id: str, run_type: str, mode: str | None = None) -> dict[str, Any]:
+    """Graph config. The root LangSmith trace is named after the run so it can be found again."""
     return {
         "configurable": {"thread_id": run_id},
         "max_concurrency": get_settings().max_concurrency,
-        "metadata": {"graph_version": GRAPH_VERSION, "run_type": run_type},
+        "run_name": run_id,
+        "tags": [t for t in (run_type, mode) if t],
+        "metadata": {"graph_version": GRAPH_VERSION, "run_type": run_type, "run_id": run_id,
+                     "mode": mode},
     }
+
+
+def default_deps() -> Deps:
+    """Deps with the real model chains (Groq, Gemini) when keys are set; rules otherwise."""
+    from app.llm_clients import build_chains
+
+    settings = get_settings()
+    if not settings.use_llm:
+        return Deps(critic_llm_max_tickers=settings.critic_llm_max_tickers)
+    chains = build_chains(settings)
+    if not chains.analyst:
+        log.warning("no LLM keys set (GROQ_API_KEY / GEMINI_API_KEY): analysts and critic use rules")
+    return Deps(llm_chain=chains.analyst, critic_chain=chains.critic,
+                critic_llm_max_tickers=settings.critic_llm_max_tickers)
 
 
 def _finish(result: dict[str, Any], run_id: str, session_date: date | None) -> RunOutcome:
@@ -172,9 +191,10 @@ def start_run(
             tickers = [w.symbol for w in repo.active_tickers(s, demo=(mode == "demo"))]
         state = {"run_id": run_id, "run_type": run_type, "session_date": session_date.isoformat(),
                  "mode": mode, "tickers": tickers}
+        configure_tracing(settings)
         with checkpointer() as cp:
-            result = build_graph(cp).invoke(state, _config(run_id, run_type),
-                                            context=deps or Deps())
+            result = build_graph(cp).invoke(state, _config(run_id, run_type, mode),
+                                            context=deps or default_deps())
         return _finish(result, run_id, session_date)
     except Exception as exc:
         log.exception("run %s failed", run_id)
@@ -182,6 +202,8 @@ def start_run(
             repo.update_run(s, run_id, status="failed", finished_at=utcnow(),
                             error=f"{type(exc).__name__}: {exc}")
         raise
+    finally:
+        flush_tracing()
 
 
 def resume_run(
@@ -200,14 +222,18 @@ def resume_run(
         old_version = run.graph_version
         if old_version != GRAPH_VERSION:
             _expire_without_resume(s, run, f"graph version changed ({old_version} -> {GRAPH_VERSION})")
-        run_type, session_date = run.run_type, run.session_date
+        run_type, session_date, mode = run.run_type, run.session_date, run.mode
     if old_version != GRAPH_VERSION:  # raised after the session committed the expiry
         raise VersionMismatch(f"run {run_id} was paused by graph {old_version}; "
                               f"current is {GRAPH_VERSION}. Marked expired.")
-    with checkpointer() as cp:
-        result = build_graph(cp).invoke(
-            Command(resume={"decisions": decisions, "decided_by": decided_by}),
-            _config(run_id, run_type), context=deps or Deps())
+    configure_tracing()
+    try:
+        with checkpointer() as cp:
+            result = build_graph(cp).invoke(
+                Command(resume={"decisions": decisions, "decided_by": decided_by}),
+                _config(run_id, run_type, mode), context=deps or Deps())
+    finally:
+        flush_tracing()
     return _finish(result, run_id, session_date)
 
 

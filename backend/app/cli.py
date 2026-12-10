@@ -6,6 +6,7 @@
   forecast backtest [--ticker T1,T2] [--oos 500]
   resume RUN_ID --approve T1,T2 --reject T3 [--by EMAIL]
   expire RUN_ID
+  trace RUN_ID [--no-langsmith]
   db upgrade
   seed watchlist
 
@@ -36,6 +37,49 @@ def _print_outcome(o) -> None:  # noqa: ANN001
     if o.report:
         print()
         print(o.report)
+
+
+def _print_trace(run_id: str, langsmith: bool = True) -> int:
+    """Token totals and models per node from the database, plus the LangSmith trace summary."""
+    from app.tracing import langsmith_summary, run_summary
+
+    try:
+        r = run_summary(run_id)
+    except KeyError:
+        print(f"error: no run {run_id}", file=sys.stderr)
+        return 2
+    print(f"run {r['run_id']} ({r['mode']}, session {r['session_date']}): {r['status']}")
+    print(f"  tokens in {r['tokens_in']:,} / out {r['tokens_out']:,} / llm calls {r['llm_calls']}")
+    for model, m in sorted((r["usage"].get("per_model") or {}).items()):
+        print(f"  {model:45s} calls {m['calls']:3d}  failed {m['failed']:2d}  "
+              f"tokens {m['tokens_in'] + m['tokens_out']:7,d} (in {m['tokens_in']:,}, "
+              f"out {m['tokens_out']:,})")
+    for fb in r["usage"].get("fallbacks") or []:
+        print(f"  fallback: {fb['purpose']} on {fb['model']}: {fb['error']}")
+    print("  method:model per node:")
+    for node, counts in sorted(r["by_node"].items()):
+        print(f"    {node:8s} " + ", ".join(f"{k} x{n}" for k, n in sorted(counts.items())))
+    for q in r["quant"][:20]:
+        print(f"  quant: {q}")
+    if langsmith:
+        try:
+            ls = langsmith_summary(run_id)
+        except Exception as exc:  # noqa: BLE001
+            print(f"  LangSmith: could not read the trace ({type(exc).__name__}: {exc})")
+            return 0
+        if ls is None:
+            print("  LangSmith: not configured (LANGSMITH_API_KEY unset)")
+        elif not ls["found"]:
+            print("  LangSmith: no trace named after this run yet (uploads can lag a minute)")
+        else:
+            for t in ls["traces"]:
+                print(f"  LangSmith trace {t['trace_id']} ({t['status']}): {t['url'] or ''}")
+                for model, m in sorted(t["per_model"].items()):
+                    print(f"    {model:43s} calls {m['calls']:3d}  errors {m['errors']:2d}  "
+                          f"tokens in {m['tokens_in']:,} / out {m['tokens_out']:,}")
+                for fb in t["fallbacks"]:
+                    print(f"    fallback: {fb}")
+    return 0
 
 
 def _etl(a: argparse.Namespace) -> int:
@@ -127,6 +171,10 @@ def main(argv: list[str] | None = None) -> int:
     ex = sub.add_parser("expire", help="expire a paused run's pending approvals")
     ex.add_argument("run_id")
 
+    tr = sub.add_parser("trace", help="token totals, models per node and the LangSmith trace")
+    tr.add_argument("run_id")
+    tr.add_argument("--no-langsmith", action="store_true", help="database summary only")
+
     db = sub.add_parser("db", help="database admin")
     db.add_argument("action", choices=["upgrade"])
 
@@ -164,6 +212,8 @@ def main(argv: list[str] | None = None) -> int:
 
     if a.cmd == "etl":
         return _etl(a)
+    if a.cmd == "trace":
+        return _print_trace(a.run_id, langsmith=not a.no_langsmith)
     if a.cmd == "forecast":
         return _forecast(a)
 
@@ -173,6 +223,9 @@ def main(argv: list[str] | None = None) -> int:
         mode = "demo" if a.demo else get_settings().mode
         o = runner.start_run(a.type, mode=mode, today=a.date, skip_etl=a.skip_etl)
         _print_outcome(o)
+        if o.status not in ("skipped_holiday",):
+            print()
+            _print_trace(o.run_id, langsmith=False)
         return 0
     if a.cmd == "resume":
         decisions = {t: "approve" for t in _split(a.approve)} | {t: "reject" for t in _split(a.reject)}

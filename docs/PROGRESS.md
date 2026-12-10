@@ -30,6 +30,7 @@
 | --- | --- | --- | --- |
 | 0 | waiting on owner | | checklist given |
 | 1 | exit check passed, awaiting review | `phase 1: ...` | rebuilt from the design; the 14 v0.1 tests don't exist |
+| 4 | built and tested; live LLM run pending keys | `phase 4: ...` | GROQ/GEMINI/LANGSMITH keys not set in the cloud environment |
 
 ## Phase 1: core fixes (3 Dec 2026)
 
@@ -228,3 +229,69 @@ hosts get added when Phase 2 needs them.
   the squared-return rv columns in features_daily stay available.
 - LightGBM uses its native API, so scikit-learn is not needed.
 - `statsmodels` from the stack list is not used yet (scipy covers the tests).
+
+## Phase 4 — Live data + Groq (10–11 Dec 2026)
+
+**Status: code done and tested; the exit-check run with real LLMs is still pending.** The
+cloud environment has no `GROQ_API_KEY`, `GEMINI_API_KEY`, `LANGSMITH_API_KEY` or
+`LANGSMITH_PROJECT`. `api.groq.com` and `api.smith.langchain.com` were blocked by the network policy
+and have now been added to the "marketpulse" environment (Gemini's host was already reachable).
+Once the owner adds the four variables to the environment, a new session can run:
+`python -m app.cli run --type post_close --date <session>`, then `python -m app.cli trace RUN_ID`.
+
+**What was built**
+- `app/llm_clients.py`: one httpx client for Groq's and Gemini's OpenAI-compatible endpoints
+  (JSON mode, temperature 0, compact schema hint instead of a full JSON Schema). Chains:
+  analysts `llama-3.1-8b-instant → llama-4-scout → gemini-2.5-flash-lite → rules`;
+  critic and chat `llama-3.3-70b-versatile → llama-4-scout → gemini-2.5-flash-lite → rules`.
+  Models without a key are left out; no keys means rules only (with a warning).
+- Token-aware `RateLimiter`: at most 2 calls in flight; reads Groq's `x-ratelimit-remaining-tokens`
+  / `-requests` and `-reset-*` headers and waits for the window when the next call would not fit.
+  On 429 it waits `retry-after` (≤ 30 s, twice); a longer wait (daily cap) or a rejected key skips
+  the model so the chain overflows at once.
+- `RunBudget`: per-run token caps checked before each call: 8B 25K, 70B 15K, Scout/Gemini 30K
+  each (settings `BUDGET_*_TOKENS`). A spent model is skipped, never exceeded.
+- `call_structured` now records a `CallRecord` per attempt (model, tokens, ok/error, purpose);
+  `SkipModel` moves straight to the next model. Tokens spent on an invalid answer still count.
+- Critic LLM (`critic.select_for_llm`, `critic.llm_review`): only tickers with a medium+ finding or
+  conflicting findings, at most 6 a run (`CRITIC_LLM_MAX_TICKERS`), highest rule severity first.
+  A revision round re-reviews only the revised tickers among those 6 and reuses the rest, so the cap
+  holds across rounds. The LLM may lower severity and rewrite headline/rationale, may ask for one
+  revision, but **can never raise severity above the rules draft**. Evidence, event type and
+  fingerprint stay computed in code. Analyst summaries go into the critic prompt inside the
+  untrusted-data block (they were written from untrusted text).
+- Token cap per analyst prompt: at most 10 headlines (best tier, then newest, 260 chars, summary
+  dropped when it only repeats the title) and 6 filings (420 chars). The 4 Dec live data had about
+  31 headlines per ticker, which would have broken the 8B budget.
+- Runs record `tokens_in`, `tokens_out`, `llm_calls` and a per-model `token_usage` JSON
+  (migration 0004) in the persist node. Graph state carries `token_usage` (reducer) so parallel
+  analysts add up correctly; `GRAPH_VERSION` 1.1.0.
+- LangSmith: `app/tracing.py` turns tracing on when a key is set. LangGraph traces each node; each
+  model call is an `llm` run with `ls_model_name` and usage metadata; each `structured_call` run
+  shows its fallbacks. The root trace is named after the run_id. `cli trace RUN_ID` prints DB
+  totals per model, method:model per node, quant sentences and the LangSmith summary + URL.
+- Chat on 70B: the chain is built (`Chains.chat`); the chat graph itself is Phase 7.
+
+**Evidence so far**
+- `make test`: 140 passed (108 before + 32 new: test_llm_clients.py, test_critic_llm.py). The
+  new tests use httpx MockTransport and fake models; no test calls a real model.
+- Fresh container: `make backfill` (30,725 bars, status ok) and `make backtest` (90 s) re-run.
+  docs/EVALUATION.md was left at the reviewed Phase 3 version; the refreshed results are in the DB.
+- Live post-close run **without LLM keys** (rules path) for the 10 Dec session,
+  `2026-12-10-post_close-77fadd2e`: done; 15 tickers analysed; 0 tokens, 0 LLM calls;
+  `news rules x15, critic rules x15, quant code:EWMA x15`. Quant findings name their model
+  ("RELIANCE fell 3.5%, 2.2× its EWMA forecast of 1.6%").
+  A run at 01:54 IST on 11 Dec (`2026-12-11-post_close-f830eed4`) correctly blocked every ticker
+  on DQ-1/DQ-6 because the 11 Dec session had not traded yet.
+
+**Still to do for the exit check** (needs the keys): one live post-close run with the LLMs, then
+`cli trace RUN_ID` to show models per node, tokens (8B < 25K, 70B < 15K) and any fallbacks.
+
+**Decisions to review**
+- Analysts overflow to Scout before Gemini (the spec gives the order for the 70B chain only);
+  analysts never overflow to the 70B, to keep its daily quota for the critic and chat.
+- The quant sentences on 10 Dec all name EWMA, although the backtest picked other champions
+  (e.g. MARUTI hist22, NTPC GARCH). In this fresh container the champions were picked with data
+  through 10 Dec, so under the no-look-ahead rule they apply from the next session; 10 Dec used
+  the EWMA fallback. Worth confirming on the next run.
+- Groq free-tier limits were not re-checked in the console (no key here); the caps are settings.

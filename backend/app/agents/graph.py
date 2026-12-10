@@ -1,7 +1,7 @@
 """The run graph (DESIGN §3): load_data -> supervisor -> analysts (Send fan-out) -> critic
 (-> one revision round) -> persist -> approval gate (interrupt) -> reporter.
 
-State holds plain dicts so checkpoints stay JSON-friendly. Runtime dependencies (LLM chain,
+State holds plain dicts so checkpoints stay JSON-friendly. Runtime dependencies (LLM chains,
 emailer) come in through LangGraph's runtime context, never through state. Findings and verdicts are
 persisted in their own node before the approval gate (F10). `GRAPH_VERSION` is written to the run
 row and checkpoint metadata so an old paused run is expired, not resumed, after a graph change (F20).
@@ -21,7 +21,7 @@ from langgraph.types import Send, interrupt
 from sqlalchemy.orm import Session
 
 from app.agents.analysts import run_filings_analyst, run_news_analyst
-from app.agents.critic import latest_findings, review_all
+from app.agents.critic import latest_findings, llm_review, review_all, select_for_llm
 from app.agents.quant import compute_metrics, run_quant
 from app.agents.reporter import ConsoleEmailer, Emailer, build_brief
 from app.agents.schemas import IMPACT_RANK, Bundle, FilingInput, Finding, NewsInput, Verdict
@@ -30,12 +30,12 @@ from app.db import repo
 from app.db.models import Run, Watchlist
 from app.db.session import session_scope
 from app.forecast import service as forecast_service
-from app.llm import LLMClient
+from app.llm import LLMClient, summarise_usage
 from app.timeutil import utcnow
 
 log = logging.getLogger(__name__)
 
-GRAPH_VERSION = "1.0.0"
+GRAPH_VERSION = "1.1.0"  # 1.1: critic LLM, token usage in state
 MAX_REVISIONS = 1
 DECISION_MAP = {"approve": "approved", "approved": "approved", "reject": "rejected",
                 "rejected": "rejected", "expire": "expired", "expired": "expired"}
@@ -45,7 +45,9 @@ DECISION_MAP = {"approve": "approved", "approved": "approved", "reject": "reject
 class Deps:
     """Per-invocation dependencies. Not checkpointed; pass them again on resume."""
 
-    llm_chain: list[LLMClient] = field(default_factory=list)
+    llm_chain: list[LLMClient] = field(default_factory=list)  # analysts: 8B -> Scout -> Gemini
+    critic_chain: list[LLMClient] = field(default_factory=list)  # 70B -> Scout -> Gemini
+    critic_llm_max_tickers: int = 6
     emailer: Emailer = field(default_factory=ConsoleEmailer)
     owner_email: str | None = None
 
@@ -64,6 +66,8 @@ class RunState(TypedDict, total=False):
     approvals: dict[str, str]
     report: str
     trace: Annotated[list[dict[str, Any]], operator.add]
+    token_usage: Annotated[list[dict[str, Any]], operator.add]  # one CallRecord per LLM attempt
+    llm_reviews: dict[str, dict[str, Any]]  # critic-LLM verdicts from an earlier round
 
 
 class TaskState(TypedDict):
@@ -166,11 +170,12 @@ def analyst(task: TaskState, runtime: Runtime[Deps]) -> dict[str, Any]:
     """Run one (ticker, agent) task. Exceptions become an `error` finding for that pair only."""
     bundle = Bundle.model_validate(task["bundle"])
     chain = runtime.context.llm_chain if runtime.context else []
+    usage: list[dict[str, Any]] = []
     try:
         if task["agent"] == "news":
-            f = run_news_analyst(bundle, chain, task["attempt"], task["feedback"])
+            f = run_news_analyst(bundle, chain, task["attempt"], task["feedback"], usage)
         elif task["agent"] == "filings":
-            f = run_filings_analyst(bundle, chain, task["attempt"], task["feedback"])
+            f = run_filings_analyst(bundle, chain, task["attempt"], task["feedback"], usage)
         else:
             assert bundle.metrics is not None
             f = run_quant(bundle.ticker, bundle.metrics, task["attempt"])
@@ -179,19 +184,66 @@ def analyst(task: TaskState, runtime: Runtime[Deps]) -> dict[str, Any]:
         f = Finding(ticker=task["ticker"], agent=task["agent"], signal="neutral",  # type: ignore[arg-type]
                     impact="none", confidence=0.0, summary=f"{task['agent']} failed: {exc}",
                     attempt=task["attempt"], method="error")
-    return {"findings": [f.model_dump()],
+    return {"findings": [f.model_dump()], "token_usage": usage,
             "trace": _trace("analyst", ticker=f.ticker, agent=f.agent, attempt=f.attempt,
-                            method=f.method, impact=f.impact)}
+                            method=f.method, model=f.model, impact=f.impact,
+                            tokens=sum(u["tokens_in"] + u["tokens_out"] for u in usage),
+                            fallbacks=[u["model"] for u in usage if not u["ok"]])}
 
 
-def critic(state: RunState) -> dict[str, Any]:
+def _llm_critic(
+    state: RunState, deps: Deps, bundles: dict[str, Bundle], findings: list[Finding],
+    verdicts: dict[str, Verdict], requests: list[Any], allow_revision: bool,
+) -> tuple[list[Any], dict[str, dict[str, Any]], list[dict[str, Any]]]:
+    """Re-review up to `critic_llm_max_tickers` tickers with the critic LLM (in place).
+
+    Round 0 picks the tickers; a revision round re-reviews only the revised ones among them and
+    reuses the earlier LLM verdicts for the rest, so the per-run cap holds across rounds."""
+    latest = latest_findings(findings)
+    by_ticker: dict[str, list[Finding]] = {}
+    for (t, _), f in latest.items():
+        by_ticker.setdefault(t, []).append(f)
+    previous = dict(state.get("llm_reviews") or {})
+    if previous:
+        revised = {r["ticker"] for r in state.get("revision_requests") or []}
+        chosen = [t for t in previous if t in revised]
+    else:
+        chosen = select_for_llm(verdicts, by_ticker, deps.critic_llm_max_tickers)
+    usage: list[dict[str, Any]] = []
+    reviewed = dict(previous)
+    if deps.critic_chain:
+        requests = [r for r in requests if r.ticker not in chosen]
+        for t in chosen:
+            try:
+                v, reqs = llm_review(bundles[t], by_ticker.get(t, []), verdicts[t],
+                                     deps.critic_chain, allow_revision=allow_revision, usage=usage)
+            except Exception:  # noqa: BLE001 - keep the rules verdict for this ticker
+                log.exception("critic LLM failed for %s", t)
+                continue
+            verdicts[t] = v
+            reviewed[t] = v.model_dump()
+            requests.extend(reqs)
+    for t, v in previous.items():  # tickers not re-reviewed keep their earlier LLM verdict
+        if t not in chosen and t in verdicts and verdicts[t].severity != "error":
+            verdicts[t] = Verdict.model_validate(v)
+    return requests, reviewed, usage
+
+
+def critic(state: RunState, runtime: Runtime[Deps]) -> dict[str, Any]:
+    deps = runtime.context or Deps()
     bundles = {t: Bundle.model_validate(b) for t, b in state["bundles"].items()}
     findings = [Finding.model_validate(f) for f in state.get("findings", [])]
     rnd = state.get("revision_round", 0)
-    verdicts, requests = review_all(bundles, findings, allow_revision=rnd < MAX_REVISIONS)
+    allow = rnd < MAX_REVISIONS
+    verdicts, requests = review_all(bundles, findings, allow_revision=allow)
+    requests, reviewed, usage = _llm_critic(state, deps, bundles, findings, verdicts, requests,
+                                            allow)
+    llm_info = {t: f"{v['method']}:{v.get('model')}" for t, v in reviewed.items()}
     if requests:
         return {"revision_requests": [r.model_dump() for r in requests], "revision_round": rnd + 1,
-                "trace": _trace("critic", revisions=[f"{r.ticker}/{r.agent}" for r in requests])}
+                "llm_reviews": reviewed, "token_usage": usage,
+                "trace": _trace("critic", revisions=[f"{r.ticker}/{r.agent}" for r in requests],
+                                llm_reviewed=llm_info)}
 
     threshold = IMPACT_RANK[get_settings().approval_threshold]
     with session_scope() as s:
@@ -205,7 +257,10 @@ def critic(state: RunState) -> dict[str, Any]:
         if needs_gate and not v.already_alerted:
             v.approval = "pending"
     return {"verdicts": {t: v.model_dump() for t, v in verdicts.items()}, "revision_requests": [],
-            "trace": _trace("critic", severities={t: v.severity for t, v in verdicts.items()})}
+            "llm_reviews": reviewed, "token_usage": usage,
+            "trace": _trace("critic", severities={t: v.severity for t, v in verdicts.items()},
+                            llm_reviewed=llm_info,
+                            tokens=sum(u["tokens_in"] + u["tokens_out"] for u in usage))}
 
 
 def route_after_critic(state: RunState) -> str:
@@ -216,11 +271,16 @@ def persist(state: RunState) -> dict[str, Any]:
     """Save the latest findings and all verdicts before any pause (F10)."""
     latest = latest_findings(Finding.model_validate(f) for f in state.get("findings", []))
     verdicts = [Verdict.model_validate(v) for v in state["verdicts"].values()]
+    usage = summarise_usage(state.get("token_usage") or [])
     with session_scope() as s:
         repo.save_findings(s, state["run_id"], latest.values())
         repo.save_verdicts(s, state["run_id"], verdicts)
-        repo.update_run(s, state["run_id"], revisions=state.get("revision_round", 0))
-    return {"trace": _trace("persist", findings=len(latest), verdicts=len(verdicts))}
+        repo.update_run(s, state["run_id"], revisions=state.get("revision_round", 0),
+                        tokens_in=usage["tokens_in"], tokens_out=usage["tokens_out"],
+                        llm_calls=usage["llm_calls"], token_usage=usage)
+    return {"trace": _trace("persist", findings=len(latest), verdicts=len(verdicts),
+                            tokens_in=usage["tokens_in"], tokens_out=usage["tokens_out"],
+                            llm_calls=usage["llm_calls"])}
 
 
 def approval_gate(state: RunState) -> dict[str, Any]:

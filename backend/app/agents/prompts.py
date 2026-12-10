@@ -10,11 +10,16 @@ from __future__ import annotations
 
 import re
 
-from app.agents.schemas import Bundle
+from app.agents.schemas import Bundle, Finding, NewsInput, Verdict
 
 DATA_OPEN = "<<<UNTRUSTED_DATA>>>"
 DATA_CLOSE = "<<<END_UNTRUSTED_DATA>>>"
 MAX_ITEM_CHARS = 600
+# Token budget (DESIGN §9.1: about 1.3K tokens a news call): the most credible, newest items only.
+MAX_NEWS_ITEMS = 10
+MAX_NEWS_CHARS = 260
+MAX_FILING_ITEMS = 6
+MAX_FILING_CHARS = 420
 
 GUARDRAILS = (
     "Rules:\n"
@@ -53,17 +58,31 @@ def wrap_untrusted(items: list[dict[str, str]]) -> str:
     return "\n".join(lines)
 
 
+def select_news(news: list[NewsInput], limit: int = MAX_NEWS_ITEMS) -> list[NewsInput]:
+    """Best source tier first, then newest; at most `limit` items go into the prompt."""
+    newest = sorted(news, key=lambda n: n.published_at, reverse=True)
+    return sorted(newest, key=lambda n: n.tier)[:limit]
+
+
+def _headline_text(n: NewsInput) -> str:
+    """Title plus summary, skipping a summary that only repeats the title (Google News does)."""
+    summary = (n.summary or "").strip()
+    if not summary or summary.lower().startswith(n.title.lower()[:40]):
+        return n.title
+    return f"{n.title}. {summary}"
+
+
 def news_prompt(bundle: Bundle, feedback: str | None = None) -> str:
     """The news analyst prompt for one ticker."""
     items = [
         {
             "id": n.id,
-            "text": f"{n.title}. {n.summary or ''}",
+            "text": sanitize(_headline_text(n), MAX_NEWS_CHARS),
             "source": n.source,
             "tier": str(n.tier),
-            "published_at": n.published_at,
+            "published_at": n.published_at[:16],
         }
-        for n in bundle.news
+        for n in select_news(bundle.news)
     ]
     parts = [
         f"You assess new headlines about {bundle.name} ({bundle.ticker}), an NSE-listed company.",
@@ -81,13 +100,14 @@ def news_prompt(bundle: Bundle, feedback: str | None = None) -> str:
 
 def filings_prompt(bundle: Bundle, feedback: str | None = None) -> str:
     """The filings analyst prompt for one ticker."""
+    newest = sorted(bundle.filings, key=lambda f: f.published_at, reverse=True)
     items = [
         {
             "id": f.id,
-            "text": f"{f.subject}. {f.details or ''}",
-            "published_at": f.published_at,
+            "text": sanitize(f"{f.subject}. {f.details or ''}", MAX_FILING_CHARS),
+            "published_at": f.published_at[:16],
         }
-        for f in bundle.filings
+        for f in newest[:MAX_FILING_ITEMS]
     ]
     parts = [
         f"You classify new NSE announcements from {bundle.name} ({bundle.ticker}).",
@@ -99,6 +119,45 @@ def filings_prompt(bundle: Bundle, feedback: str | None = None) -> str:
         parts.append(f"A reviewer asked you to reconsider: {sanitize(feedback, 400)}")
     parts.append(wrap_untrusted(items))
     return "\n\n".join(parts)
+
+
+def critic_prompt(bundle: Bundle, findings: list[Finding], base: Verdict) -> str:
+    """The critic prompt for one ticker. Metrics are computed in code and trusted; analyst
+    summaries were written from untrusted text, so they go inside the data block."""
+    m = bundle.metrics
+    if m is not None:
+        sigma = f"{m.sigma:.2f}%" if m.sigma is not None else "n/a"
+        shock = f"{m.shock:.1f}x" if m.shock is not None else "n/a"
+        metrics = (f"Price (computed in code, trusted): log return {m.log_return:+.2f}%, "
+                   f"forecast daily sigma {sigma} ({m.sigma_model or 'EWMA'}), shock {shock}, "
+                   f"ex-date {m.is_ex_date}.")
+    else:
+        metrics = "Price: no bar for this session."
+    items = [
+        {
+            "id": f"{f.agent}",
+            "text": f.summary,
+            "signal": f.signal,
+            "impact": f.impact,
+            "confidence": f"{f.confidence:.2f}",
+            "method": f.method,
+        }
+        for f in findings if f.method != "error"
+    ]
+    return "\n\n".join([
+        f"You review the analysts' findings on {bundle.name} ({bundle.ticker}) for the "
+        f"{bundle.session_date} session and decide one verdict.",
+        GUARDRAILS,
+        metrics,
+        f"Rule-based draft verdict: severity {base.severity}, direction {base.direction}.",
+        "Decide: severity (none|low|medium|high) — never above the highest analyst impact; "
+        "lower it when the evidence is weak, stale, speculative or one low-tier source. "
+        "direction (up|down|mixed|none), confidence 0-1, a headline of at most 15 words that "
+        "states the event (no advice), and a rationale of at most 3 sentences. "
+        "Set revise_agent to 'news' or 'filings' only if that analyst contradicts the others and "
+        "its own items do not support it; otherwise null.",
+        wrap_untrusted(items),
+    ])
 
 
 def validate_citations(

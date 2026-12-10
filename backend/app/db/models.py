@@ -187,6 +187,7 @@ class Run(Base):
     tokens_in: Mapped[int] = mapped_column(Integer, default=0)
     tokens_out: Mapped[int] = mapped_column(Integer, default=0)
     llm_calls: Mapped[int] = mapped_column(Integer, default=0)
+    token_usage: Mapped[dict | None] = mapped_column(JSONB)  # per-model calls/tokens/fallbacks
     error: Mapped[str | None] = mapped_column(Text)
     graph_version: Mapped[str] = mapped_column(String(20))
     brief_md: Mapped[str | None] = mapped_column(Text)

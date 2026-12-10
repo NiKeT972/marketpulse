@@ -1,6 +1,6 @@
 """News and filings analysts.
 
-Each analyst tries the LLM chain (Phase 4) and falls back to keyword/regex rules, which are also the
+Each analyst tries the LLM chain (8B -> Scout -> Gemini, see app.llm_clients) and falls back to keyword/regex rules, which are also the
 evaluation baseline. Every LLM answer is schema-validated and its cited IDs are checked against the
 bundle (F15). The finding records `method` and `model`.
 """
@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Sequence
+from typing import Any
 
 from app.agents.prompts import filings_prompt, news_prompt, validate_citations
 from app.agents.schemas import Bundle, FilingAnalysis, Finding, NewsAnalysis
@@ -85,11 +86,14 @@ def rules_filings(bundle: Bundle) -> FilingAnalysis:
 
 
 def run_news_analyst(
-    bundle: Bundle, chain: Sequence[LLMClient] = (), attempt: int = 1, feedback: str | None = None
+    bundle: Bundle, chain: Sequence[LLMClient] = (), attempt: int = 1, feedback: str | None = None,
+    usage: list[dict[str, Any]] | None = None,
 ) -> Finding:
-    """Analyse new headlines for one ticker."""
+    """Analyse new headlines for one ticker. LLM call records are appended to `usage`."""
     res = call_structured(chain, news_prompt(bundle, feedback), NewsAnalysis,
-                          lambda: rules_news(bundle))
+                          lambda: rules_news(bundle), purpose="news")
+    if usage is not None:
+        usage.extend(c.as_dict() for c in res.calls)
     out = res.value
     cited, conf = validate_citations(out.cited_ids, bundle.allowed_ids("news"), out.confidence)
     return Finding(ticker=bundle.ticker, agent="news", signal=out.signal, impact=out.impact,
@@ -98,11 +102,14 @@ def run_news_analyst(
 
 
 def run_filings_analyst(
-    bundle: Bundle, chain: Sequence[LLMClient] = (), attempt: int = 1, feedback: str | None = None
+    bundle: Bundle, chain: Sequence[LLMClient] = (), attempt: int = 1, feedback: str | None = None,
+    usage: list[dict[str, Any]] | None = None,
 ) -> Finding:
-    """Analyse new NSE announcements for one ticker."""
+    """Analyse new NSE announcements for one ticker. LLM call records are appended to `usage`."""
     res = call_structured(chain, filings_prompt(bundle, feedback), FilingAnalysis,
-                          lambda: rules_filings(bundle))
+                          lambda: rules_filings(bundle), purpose="filings")
+    if usage is not None:
+        usage.extend(c.as_dict() for c in res.calls)
     out = res.value
     cited, conf = validate_citations(out.cited_ids, bundle.allowed_ids("filings"), out.confidence)
     return Finding(ticker=bundle.ticker, agent="filings", signal=out.signal, impact=out.impact,
