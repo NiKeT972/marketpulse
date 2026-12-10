@@ -204,9 +204,11 @@ hosts get added when Phase 2 needs them.
 - Metrics against hand-computed values, GARCH recursion against `arch` (rel 1e-6), champion pick
   and ties: test_forecast.py, test_forecast_db.py.
 - Post-close forecast step for 15 tickers: 5.3 s (limit 2 min).
-- **Pending your input:** EWMA on ADANIENT vs your CFM spreadsheet on 3 dates. Ours (σ forecast for
-  the day from data up to the previous day, log returns on adjusted close, in %):
-  2023-02-01 5.224%, 2024-06-04 3.232%, 2025-12-01 1.790%.
+- **CFM spreadsheet check waived by the owner (10 Dec 2026):** no reference values were available.
+  EWMA is instead checked against a hand-computed recursion (test_forecast::
+  test_ewma_recursion_by_hand). For the record, ours on ADANIENT (σ forecast for the day from data
+  up to the previous day, log returns on adjusted close, in %): 2023-02-01 5.224%,
+  2024-06-04 3.232%, 2025-12-01 1.790%.
 - Tests: 108 passed.
 
 **Results worth knowing (honest reading of docs/EVALUATION.md)**
