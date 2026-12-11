@@ -230,7 +230,234 @@ hosts get added when Phase 2 needs them.
 - LightGBM uses its native API, so scikit-learn is not needed.
 - `statsmodels` from the stack list is not used yet (scipy covers the tests).
 
-## Phase 4 — Live data + Groq (10–11 Dec 2026) — blocked on model choice
+## Phase 4 — Live data + Groq (10–11 Dec 2026)
+
+**Status: code done and tested; the exit-check run with real LLMs is still pending.** The
+cloud environment has no `GROQ_API_KEY`, `GEMINI_API_KEY`, `LANGSMITH_API_KEY` or
+`LANGSMITH_PROJECT`. `api.groq.com` and `api.smith.langchain.com` were blocked by the network policy
+and have now been added to the "marketpulse" environment (Gemini's host was already reachable).
+Once the owner adds the four variables to the environment, a new session can run:
+`python -m app.cli run --type post_close --date <session>`, then `python -m app.cli trace RUN_ID`.
+
+**What was built**
+- `app/llm_clients.py`: one httpx client for Groq's and Gemini's OpenAI-compatible endpoints
+  (JSON mode, temperature 0, compact schema hint instead of a full JSON Schema). Chains:
+  analysts `llama-3.1-8b-instant → llama-4-scout → gemini-2.5-flash-lite → rules`;
+  critic and chat `llama-3.3-70b-versatile → llama-4-scout → gemini-2.5-flash-lite → rules`.
+  Models without a key are left out; no keys means rules only (with a warning).
+- Token-aware `RateLimiter`: at most 2 calls in flight; reads Groq's `x-ratelimit-remaining-tokens`
+  / `-requests` and `-reset-*` headers and waits for the window when the next call would not fit.
+  On 429 it waits `retry-after` (≤ 30 s, twice); a longer wait (daily cap) or a rejected key skips
+  the model so the chain overflows at once.
+- `RunBudget`: per-run token caps checked before each call: 8B 25K, 70B 15K, Scout/Gemini 30K
+  each (settings `BUDGET_*_TOKENS`). A spent model is skipped, never exceeded.
+- `call_structured` now records a `CallRecord` per attempt (model, tokens, ok/error, purpose);
+  `SkipModel` moves straight to the next model. Tokens spent on an invalid answer still count.
+- Critic LLM (`critic.select_for_llm`, `critic.llm_review`): only tickers with a medium+ finding or
+  conflicting findings, at most 6 a run (`CRITIC_LLM_MAX_TICKERS`), highest rule severity first.
+  A revision round re-reviews only the revised tickers among those 6 and reuses the rest, so the cap
+  holds across rounds. The LLM may lower severity and rewrite headline/rationale, may ask for one
+  revision, but **can never raise severity above the rules draft**. Evidence, event type and
+  fingerprint stay computed in code. Analyst summaries go into the critic prompt inside the
+  untrusted-data block (they were written from untrusted text).
+- Token cap per analyst prompt: at most 10 headlines (best tier, then newest, 260 chars, summary
+  dropped when it only repeats the title) and 6 filings (420 chars). The 4 Dec live data had about
+  31 headlines per ticker, which would have broken the 8B budget.
+- Runs record `tokens_in`, `tokens_out`, `llm_calls` and a per-model `token_usage` JSON
+  (migration 0004) in the persist node. Graph state carries `token_usage` (reducer) so parallel
+  analysts add up correctly; `GRAPH_VERSION` 1.1.0.
+- LangSmith: `app/tracing.py` turns tracing on when a key is set. LangGraph traces each node; each
+  model call is an `llm` run with `ls_model_name` and usage metadata; each `structured_call` run
+  shows its fallbacks. The root trace is named after the run_id. `cli trace RUN_ID` prints DB
+  totals per model, method:model per node, quant sentences and the LangSmith summary + URL.
+- Chat on 70B: the chain is built (`Chains.chat`); the chat graph itself is Phase 7.
+
+**Evidence so far**
+- `make test`: 140 passed (108 before + 32 new: test_llm_clients.py, test_critic_llm.py). The
+  new tests use httpx MockTransport and fake models; no test calls a real model.
+- Fresh container: `make backfill` (30,725 bars, status ok) and `make backtest` (90 s) re-run.
+  docs/EVALUATION.md was left at the reviewed Phase 3 version; the refreshed results are in the DB.
+- Live post-close run **without LLM keys** (rules path) for the 10 Dec session,
+  `2026-12-10-post_close-77fadd2e`: done; 15 tickers analysed; 0 tokens, 0 LLM calls;
+  `news rules x15, critic rules x15, quant code:EWMA x15`. Quant findings name their model
+  ("RELIANCE fell 3.5%, 2.2× its EWMA forecast of 1.6%").
+  A run at 01:54 IST on 11 Dec (`2026-12-11-post_close-f830eed4`) correctly blocked every ticker
+  on DQ-1/DQ-6 because the 11 Dec session had not traded yet.
+
+**Live run with keys, 11 Dec 2026 (17:30 IST) — exit check NOT passed: the spec's models are gone.**
+Keys for Groq, Gemini and LangSmith were set. Fresh container again: local Postgres 16 + pgvector,
+migrations, `make test` (140 passed), `make backfill`, `make backtest` (EVALUATION.md left at the
+reviewed version). Then `cli run --type post_close --date 2026-12-11`:
+`2026-12-11-post_close-d101b2b3`, status done in 49 s, 15 tickers, but **0 tokens**:
+
+```
+gemini-2.5-flash-lite                      calls 28  failed 28  tokens 0
+llama-3.1-8b-instant                       calls 23  failed 23  tokens 0
+llama-3.3-70b-versatile                    calls  5  failed  5  tokens 0
+meta-llama/llama-4-scout-17b-16e-instruct  calls 28  failed 28  tokens 0
+method:model per node: critic rules x15, filings rules x8, news rules x15, quant code:EWMA x15
+```
+
+Every call got HTTP 404, checked by hand against the APIs with the same keys:
+- Groq: `llama-3.1-8b-instant` and `llama-3.3-70b-versatile` -> `model_not_found`. Groq's
+  `/models` list for this key has no Llama chat models at all (no Scout either). Active chat
+  models: `openai/gpt-oss-20b`, `openai/gpt-oss-120b`, `qwen/qwen3.8-27b`, `allam-2-7b`.
+- Gemini: `gemini-2.5-flash-lite` -> 404 "no longer available to new users", suggesting
+  `gemini-3.5-flash-lite`.
+- The fallback chain behaved as designed: each 404 is a `SkipModel`, the chain moved on at once,
+  and every ticker finished on rules with `method=rules` recorded. One ticker failing never
+  failed the run.
+- LangSmith: tracing is on, but the key is a tracing-only key, so `cli trace` cannot read the
+  trace back (`403: projects:read is not allowed for tracing keys`). The trace for the run_id should
+  be in the `marketpulse` project in the LangSmith UI; reading it from the CLI needs a personal or
+  service key with read access.
+- Quant names EWMA again for every ticker. Confirmed this is the no-look-ahead rule, not a bug:
+  the backtest in this fresh container was scored through 11 Dec (`window_end = 2026-12-11`), and
+  `champion_for` only uses picks with `window_end < session`, so the picks (ADANIENT LightGBM-HAR,
+  INFY GARCH, LT hist22, TCS GJR, ...) apply from the 14 Dec session. EWMA is the fallback champion.
+- `llm_calls` (84) counts attempts, failed ones included; tokens are only from answered calls.
+
+**Model swap (approved by the owner, 11 Dec).** `app/llm_clients.py`:
+analysts `openai/gpt-oss-20b`, critic and chat `openai/gpt-oss-120b`, overflow `qwen/qwen3.8-27b`
+then `gemini-3.5-flash-lite`, then rules. Budget settings renamed `BUDGET_ANALYST_TOKENS` (25K)
+and `BUDGET_CRITIC_TOKENS` (15K). Groq free tier for these models, from the response headers:
+8,000 tokens a minute and 1,000 requests a day per model (the limiter already reads both).
+Three fixes found by the live runs:
+- gpt-oss spends output tokens on hidden reasoning. Requests send `reasoning_effort: "low"` and
+  add 300 tokens of headroom to `max_tokens` (analysts 600, critic 750). At 300, busy tickers
+  (HDFCBANK, ICICIBANK, SBIN) failed with `400 json_validate_failed: max completion tokens reached`.
+- A `400 json_validate_failed` now skips the model at once (deterministic at temperature 0)
+  instead of three identical retries.
+- **Budget race:** with 2 calls in flight both passed `check` before either was charged, so a run
+  reached 25,531 tokens on the analyst model. `RunBudget.reserve` now checks and books the call's
+  estimate under one lock; `settle` swaps it for the real usage (0 on failure).
+Tests: 144 passed (+4: reasoning fields, json_validate_failed skip, reservation, failed-call
+release). To measure a full day's load, the earlier test runs were deleted from the local
+database between attempts, so each run saw every news item and filing (novelty cutoff = none).
+
+**Exit check evidence — `2026-12-11-post_close-5e15ffc7`** (11 Dec session, 2 m 36 s):
+
+```
+run 2026-12-11-post_close-5e15ffc7 (live, session 2026-12-11): paused
+  tokens in 24,671 / out 6,227 / llm calls 30
+  openai/gpt-oss-120b      calls  6  failed 0  tokens  5,235 (in 4,117, out 1,118)
+  openai/gpt-oss-20b       calls 23  failed 1  tokens 24,333 (in 19,454, out 4,879)
+  qwen/qwen3.8-27b         calls  1  failed 0  tokens  1,330 (in 1,100, out 230)
+  fallback: news on openai/gpt-oss-20b: skipped: run budget for openai/gpt-oss-20b spent
+            (22358 of 25000 tokens used, 1480 booked, next call needs about 1430)
+  method:model per node:
+    critic   llm:openai/gpt-oss-120b x6, rules:- x9
+    filings  llm:openai/gpt-oss-20b x8
+    news     llm:openai/gpt-oss-20b x14, llm:qwen/qwen3.8-27b x1
+    quant    code:EWMA x15
+```
+
+- Analyst model 24,333 < 25K; critic model 5,235 < 15K. The one fallback is the budget guard
+  doing its job: the last news call went to Qwen rather than over the cap.
+- Critic LLM reviewed exactly 6 tickers; the other 9 used the rules critic.
+- Paused at the approval gate on RELIANCE (high: "Reliance settles KG-D6 gas dispute, reducing
+  regulatory uncertainty"). Left paused. No buy/sell/hold or price-target wording in the output.
+- Quant findings name their model; all EWMA for this session for the no-look-ahead reason above.
+- **LangSmith trace summary: still to show.** Tracing is on, but the current key is tracing-only
+  (cannot read). The owner will add a key with read access; then
+  `cli trace 2026-12-11-post_close-5e15ffc7` prints the LangSmith summary and URL.
+- Earlier attempts, for the record: `…-990884f6` (light load after a rules run, 10.5K tokens,
+  0 failures), `…-12e79978` (9 json_validate_failed, fixed above), `…-1ff5847b` (25,531 on the
+  analyst model, the race fixed above). Both paused runs were expired before the rows were cleared.
+
+**Decisions to review**
+- **DQ-7 as written would quarantine real crashes** (ADANIENT has 12 real moves > 15% since 2019,
+  e.g. −28% on 1 Feb 2023). Implemented: a jump within ±3 days of a split/bonus/demerger is an
+  ex-date (kept, return nulled in features); a jump the NSE bhavcopy shows too (returns agree
+  within 1 point) is a real move (kept); anything else is quarantined and blocks the ticker.
+  Bhavcopy is compared on returns, not price levels, because Yahoo restates history for later
+  bonuses. Old bhavcopies use former symbols (TATAMOTORS → TMPV, ZOMATO → ETERNAL); mapped in
+  `corporate_actions.FORMER_SYMBOLS`.
+- **TMPV demerger (14 Oct 2025)** is unadjusted in Yahoo (−51%). The NSE RSS feed is too recent to
+  know it, so it is a seeded reference record (`corporate_actions.KNOWN_ACTIONS`,
+  `source="seed"`). Seeded records inform DQ-7 but are never analysed as news.
+- **Special sessions** (muhurat trading, the 1 Feb 2025 Budget Saturday) have real Yahoo bars, so
+  DQ-5 allows an explicit list (`calendar.SPECIAL_SESSIONS`).
+- **DQ-10**: naive or future timestamps are quarantined without blocking the ticker; items older
+  than the window (feeds repeat old items) are dropped and counted, not treated as errors.
+- **DQ-4** fails as a warning for all 15 tickers: Yahoo returns zero-volume bars on 18 Mar 2025
+  and 15 Jan 2026 (and a few ETERNAL days). They are kept; worth a look in Phase 3 in case they
+  are holidays Yahoo filled in.
+- **Yahoo float noise**: adj_close changes in the 7th significant digit between downloads; the
+  upsert ignores changes below a relative 1e-6 so a re-run is a true no-op, while real
+  restatements (dividends) still update.
+- Filings are loaded before prices so a same-day bonus explains its own price drop.
+
+**Notes for review**
+- NSE announcements RSS: the item format could only be checked on a weekend (8 items, none for
+  the watchlist; DQ-11 logged a near miss for "Adani Ports…"). The parser is tolerant; check it
+  on a weekday run.
+- Google News answers HTTP 429 under a burst of 15 queries; the retry with backoff recovered
+  every one on 6 Dec.
+- News analysis is still keyword rules (Phase 4 wires the LLMs), so the live brief is noisy.
+- The cloud environment now also allows nsearchives.nseindia.com, www.nseindia.com and
+  news.google.com.
+
+## Phase 3 — Volatility forecasting (6 Dec 2026)
+
+**What was built**
+- `app/forecast/models.py`: five models behind one interface (`fit(history)`, `update(row)`,
+  `forecast(h)`): hist22 (sample variance of the last 22 returns), EWMA (λ 0.94, seeded with the
+  first squared return), GARCH(1,1) and GJR-GARCH(1,1,1) with Student-t errors via `arch`, and
+  LightGBM-HAR (next-day log Parkinson variance from log Parkinson variance over 1/5/22 days, |r|,
+  India VIX and weekday; Duan smearing back to variance). Returns in percent; ex-date returns are
+  skipped.
+- `backtest.py`: rolling one-step-ahead walk-forward over the last 500 sessions; GARCH refit every
+  5 sessions on an expanding window (warm-started), LightGBM every 20 on a trailing 3 years,
+  EWMA/hist22 updated daily. Horizon 1 and horizon 5 (mean variance over 5 days) are stored.
+- `metrics.py`: QLIKE (vs Parkinson and vs r²), RMSE on vol, 95% VaR breaches, Kupiec POF,
+  Diebold–Mariano vs EWMA. `champion.py`: lowest QLIKE over the trailing 60 sessions.
+- Tables `vol_forecasts` (with a database CHECK `fitted_through < day`) and `backtest_results`
+  (migration 0003). `service.py` reads and writes them.
+- Post-close ETL stage 5: forecasts the next session for every eligible ticker, fills today's
+  forecast if a run was missed, and re-scores + re-picks champions on Fridays (or when a ticker has
+  no scores yet).
+- Quant analyst: shock = |r| / champion σ̂ (≥ 2.5 medium, ≥ 3.5 high, ex-dates skipped); regime
+  note (low) when the champion's 5-day σ̂ is above its own 1-year 90th percentile. The sentence
+  names the model ("NTPC fell 1.3%, 0.8× its EWMA forecast of 1.6%"); the finding's `model` field
+  records it. Without a stored forecast (demo companies, < 500 clean sessions) it computes EWMA.
+- CLI `forecast backtest`; `make backtest`.
+
+**Exit check evidence**
+- `make backtest`: 15 tickers × 5 models, 85 s; table in docs/EVALUATION.md.
+- No look-ahead: test_forecast::test_perturbing_day_t_never_changes_the_forecast_for_day_t (a wild
+  day t leaves every forecast for days ≤ t unchanged for all five models, and the next day reacts);
+  the database rejects a forecast whose `fitted_through` is not before its day; a champion picked
+  with day t's data is only used from the next session.
+- Metrics against hand-computed values, GARCH recursion against `arch` (rel 1e-6), champion pick
+  and ties: test_forecast.py, test_forecast_db.py.
+- Post-close forecast step for 15 tickers: 5.3 s (limit 2 min).
+- **CFM spreadsheet check waived by the owner (10 Dec 2026):** no reference values were available.
+  EWMA is instead checked against a hand-computed recursion (test_forecast::
+  test_ewma_recursion_by_hand). For the record, ours on ADANIENT (σ forecast for the day from data
+  up to the previous day, log returns on adjusted close, in %): 2023-02-01 5.224%,
+  2024-06-04 3.232%, 2025-12-01 1.790%.
+- Tests: 108 passed.
+
+**Results worth knowing (honest reading of docs/EVALUATION.md)**
+- EWMA is the strongest single model here: best mean QLIKE (0.423), best on 8 of 15 tickers, VaR
+  breaches 4.9% and no Kupiec rejection. Only 1 ticker shows a model significantly better than EWMA
+  (Diebold–Mariano).
+- GARCH/GJR under-breach (3.3–3.4%): on ADANIENT the 2023 crash pushes the fitted Student-t
+  towards very heavy tails (ν ≈ 2.6), so they over-forecast afterwards.
+- LightGBM-HAR has the lowest RMSE on vol but breaches VaR 7.9% of the time: it targets Parkinson
+  variance, which misses overnight gaps, so its σ̂ is too small for close-to-close VaR. Kept as
+  specified; a close-to-close scaling factor is an easy follow-up if wanted.
+- Champions vary by ticker (EWMA 4, GJR 4, LightGBM 5, GARCH 1, hist22 1), which is the point of
+  re-picking weekly.
+
+**Decisions to review**
+- LightGBM's rv_1/rv_5/rv_22 features are built from Parkinson variance (the target's own scale);
+  the squared-return rv columns in features_daily stay available.
+- LightGBM uses its native API, so scikit-learn is not needed.
+- `statsmodels` from the stack list is not used yet (scipy covers the tests).
+
+## Phase 4 — Live data + Groq (10–11 Dec 2026)
 
 **Status: code done and tested; the exit-check run with real LLMs is still pending.** The
 cloud environment has no `GROQ_API_KEY`, `GEMINI_API_KEY`, `LANGSMITH_API_KEY` or
@@ -324,8 +551,13 @@ re-checked in the Groq console before the per-run budgets (25K / 15K) are carrie
 After that: one more live run and `cli trace` for the exit check.
 
 **Decisions to review**
-- Analysts overflow to Scout before Gemini (the spec gives the order for the 70B chain only);
-  analysts never overflow to the 70B, to keep its daily quota for the critic and chat.
+- Analysts overflow to Qwen before Gemini (the spec gives the order for the critic chain only);
+  analysts never overflow to gpt-oss-120b, to keep its daily quota for the critic and chat.
+- 12 of 15 verdicts came out medium on 11 Dec. The analysts may be rating impact generously;
+  worth tuning the news prompt or the severity rules before the brief goes to email.
+- The analyst budget is nearly used on a full day (24.3K of 25K). Headroom options: fewer
+  headlines per prompt (10 now) or a higher cap; the free tier allows it.
+- DESIGN.md and BUILD_SPEC.md still name the old models; CLAUDE.md's stack line is updated.
 - The quant sentences on 10 Dec all name EWMA, although the backtest picked other champions
   (e.g. MARUTI hist22, NTPC GARCH). In this fresh container the champions were picked with data
   through 10 Dec, so under the no-look-ahead rule they apply from the next session; 10 Dec used

@@ -3,7 +3,8 @@
 Both providers expose an OpenAI-compatible chat-completions endpoint, so one small httpx client
 serves both. Every call:
 
-1. checks the run's token budget for that model (8B under 25K a run, 70B under 15K) and skips the
+1. checks the run's token budget for that model (analyst model under 25K a run, critic
+   model under 15K) and skips the
    model when it is spent, so the chain overflows instead of breaking the free-tier cap;
 2. goes through the shared `RateLimiter`: at most 2 calls in flight, and a wait when Groq's
    `x-ratelimit-remaining-tokens` header says the next call would not fit this minute;
@@ -11,8 +12,8 @@ serves both. Every call:
    the model is skipped and the chain moves on;
 4. is traced to LangSmith as an `llm` run with the model name and token usage.
 
-Analysts: 8B -> Llama 4 Scout -> Gemini 2.5 Flash-Lite -> rules.
-Critic and chat: 70B -> Llama 4 Scout -> Gemini 2.5 Flash-Lite -> rules.
+Analysts: gpt-oss-20b -> Qwen3.8 27B -> Gemini 3.5 Flash-Lite -> rules.
+Critic and chat: gpt-oss-120b -> Qwen3.8 27B -> Gemini 3.5 Flash-Lite -> rules.
 """
 
 from __future__ import annotations
@@ -38,10 +39,22 @@ log = logging.getLogger(__name__)
 GROQ_URL = "https://api.groq.com/openai/v1/chat/completions"
 GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"
 
-MODEL_8B = "llama-3.1-8b-instant"
-MODEL_70B = "llama-3.3-70b-versatile"
-MODEL_SCOUT = "meta-llama/llama-4-scout-17b-16e-instruct"
-MODEL_GEMINI = "gemini-2.5-flash-lite"
+# Llama 3.1 8B / 3.3 70B / 4 Scout are gone from Groq and Gemini 2.5 Flash-Lite is closed to new
+# keys (checked 11 Dec 2026); these replacements were approved by the owner.
+MODEL_ANALYST = "openai/gpt-oss-20b"
+MODEL_CRITIC = "openai/gpt-oss-120b"
+MODEL_OVERFLOW = "qwen/qwen3.8-27b"
+MODEL_GEMINI = "gemini-3.5-flash-lite"
+
+# Extra request fields per model. gpt-oss spends output tokens on hidden reasoning; "low" keeps
+# that to a few dozen tokens so the JSON answer fits inside max_tokens.
+EXTRA_BODY: dict[str, dict[str, Any]] = {
+    MODEL_ANALYST: {"reasoning_effort": "low"},
+    MODEL_CRITIC: {"reasoning_effort": "low"},
+}
+# Output tokens added to max_tokens for the hidden reasoning. Without it, busy tickers (about 10
+# headlines) hit the cap mid-answer and Groq rejects the call with 400 json_validate_failed.
+REASONING_HEADROOM: dict[str, int] = {MODEL_ANALYST: 300, MODEL_CRITIC: 300}
 
 SYSTEM = ("You are a careful financial-news analyst for an educational event monitor. You never "
           "give investment advice. You answer with one JSON object only.")
@@ -55,26 +68,35 @@ class RateLimited(SkipModel):
 
 
 class RunBudget:
-    """Per-model token caps for one run, shared by every thread of that run."""
+    """Per-model token caps for one run, shared by every thread of that run.
+
+    `reserve` checks and books a call's estimate in one locked step, so two calls in flight cannot
+    both pass the check against the same remaining tokens; `settle` swaps the booking for the
+    tokens the call really used (0 if it failed). The cap holds as long as the estimate is not
+    below the real usage, which `estimate_tokens` makes likely by counting the full max_tokens.
+    """
 
     def __init__(self, caps: dict[str, int] | None = None) -> None:
         self.caps = dict(caps or {})
         self.used: dict[str, int] = {}
+        self.reserved: dict[str, int] = {}
         self._lock = threading.Lock()
 
-    def check(self, model: str, estimate: int) -> None:
-        """Raise `SkipModel` if this call would take the model over its cap for the run."""
+    def reserve(self, model: str, estimate: int) -> None:
+        """Book `estimate` tokens, or raise `SkipModel` if that would take the model over its cap."""
         cap = self.caps.get(model)
-        if cap is None:
-            return
         with self._lock:
             used = self.used.get(model, 0)
-        if used + estimate > cap:
-            raise SkipModel(f"run budget for {model} spent ({used} of {cap} tokens used, "
-                            f"next call needs about {estimate})")
+            held = self.reserved.get(model, 0)
+            if cap is not None and used + held + estimate > cap:
+                raise SkipModel(f"run budget for {model} spent ({used} of {cap} tokens used, "
+                                f"{held} booked, next call needs about {estimate})")
+            self.reserved[model] = held + estimate
 
-    def charge(self, model: str, tokens: int) -> None:
+    def settle(self, model: str, estimate: int, tokens: int) -> None:
+        """Release a booking made by `reserve` and charge the tokens actually used."""
         with self._lock:
+            self.reserved[model] = max(0, self.reserved.get(model, 0) - estimate)
             self.used[model] = self.used.get(model, 0) + tokens
 
 
@@ -236,28 +258,35 @@ class ChatClient:
 
     def complete_structured(self, prompt: str, schema: type[BaseModel]) -> Completion:
         user = f"{prompt}\n\n{schema_hint(schema)}"
-        estimate = estimate_tokens(SYSTEM + user, self.max_tokens)
+        max_tokens = self.max_tokens + REASONING_HEADROOM.get(self.name, 0)
+        estimate = estimate_tokens(SYSTEM + user, max_tokens)
         if self.budget is not None:
-            self.budget.check(self.name, estimate)
+            self.budget.reserve(self.name, estimate)
         body = {
             "model": self.name,
             "messages": [{"role": "system", "content": SYSTEM}, {"role": "user", "content": user}],
             "temperature": 0,
-            "max_tokens": self.max_tokens,
+            "max_tokens": max_tokens,
             "response_format": {"type": "json_object"},
+            **EXTRA_BODY.get(self.name, {}),
         }
         meta = {"ls_provider": self.provider, "ls_model_name": self.name,
                 "ls_model_type": "chat", "ls_temperature": 0}
-        with trace(self.name, "llm", inputs={"messages": body["messages"]}, metadata=meta) as rt:
-            data = self._post(body, estimate)
-            usage = data.get("usage") or {}
-            tin, tout = int(usage.get("prompt_tokens", 0)), int(usage.get("completion_tokens", 0))
+        tin = tout = 0
+        try:
+            with trace(self.name, "llm", inputs={"messages": body["messages"]},
+                       metadata=meta) as rt:
+                data = self._post(body, estimate)
+                usage = data.get("usage") or {}
+                tin = int(usage.get("prompt_tokens", 0))
+                tout = int(usage.get("completion_tokens", 0))
+                content = data["choices"][0]["message"]["content"]
+                rt.end(outputs={"choices": data["choices"],
+                                "usage_metadata": {"input_tokens": tin, "output_tokens": tout,
+                                                   "total_tokens": tin + tout}})
+        finally:
             if self.budget is not None:
-                self.budget.charge(self.name, tin + tout)
-            content = data["choices"][0]["message"]["content"]
-            rt.end(outputs={"choices": data["choices"],
-                            "usage_metadata": {"input_tokens": tin, "output_tokens": tout,
-                                               "total_tokens": tin + tout}})
+                self.budget.settle(self.name, estimate, tin + tout)
         return Completion(parse_json(content), tin, tout)
 
     def _post(self, body: dict[str, Any], estimate: int) -> dict[str, Any]:
@@ -282,6 +311,9 @@ class ChatClient:
                     continue
                 if resp.status_code in (401, 403):
                     raise SkipModel(f"HTTP {resp.status_code}: key rejected")
+                if resp.status_code == 400 and "json_validate_failed" in resp.text:
+                    # Deterministic at temperature 0: retrying the same prompt fails the same way.
+                    raise SkipModel("HTTP 400: json_validate_failed (no valid JSON within max_tokens)")
                 if resp.status_code == 404:
                     raise SkipModel(f"HTTP 404: model {self.name} not available")
                 resp.raise_for_status()
@@ -307,8 +339,9 @@ class Chains:
 def build_chains(settings: Settings, *, http: httpx.Client | None = None,
                  limiter: RateLimiter | None = None) -> Chains:
     """The model chains for one run. Models without a key are left out; no keys -> rules only."""
-    budget = RunBudget({MODEL_8B: settings.budget_8b_tokens, MODEL_70B: settings.budget_70b_tokens,
-                        MODEL_SCOUT: settings.budget_overflow_tokens,
+    budget = RunBudget({MODEL_ANALYST: settings.budget_analyst_tokens,
+                        MODEL_CRITIC: settings.budget_critic_tokens,
+                        MODEL_OVERFLOW: settings.budget_overflow_tokens,
                         MODEL_GEMINI: settings.budget_overflow_tokens})
     lim = limiter or RateLimiter(concurrency=settings.max_concurrency)
     groq = settings.groq_api_key.get_secret_value() if settings.groq_api_key else None
@@ -320,13 +353,13 @@ def build_chains(settings: Settings, *, http: httpx.Client | None = None,
     def overflow(max_tokens: int) -> list[LLMClient]:
         out: list[LLMClient] = []
         if groq:
-            out.append(groq_client(MODEL_SCOUT, max_tokens))
+            out.append(groq_client(MODEL_OVERFLOW, max_tokens))
         if gemini:
             out.append(ChatClient(MODEL_GEMINI, GEMINI_URL, gemini, "google", lim, budget, http,
                                   max_tokens))
         return out
 
-    analyst = ([groq_client(MODEL_8B, 300)] if groq else []) + overflow(300)
-    critic = ([groq_client(MODEL_70B, 450)] if groq else []) + overflow(450)
-    chat = ([groq_client(MODEL_70B, 600)] if groq else []) + overflow(600)
+    analyst = ([groq_client(MODEL_ANALYST, 300)] if groq else []) + overflow(300)
+    critic = ([groq_client(MODEL_CRITIC, 450)] if groq else []) + overflow(450)
+    chat = ([groq_client(MODEL_CRITIC, 600)] if groq else []) + overflow(600)
     return Chains(analyst, critic, chat, budget, lim)

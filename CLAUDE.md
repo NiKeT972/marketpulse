@@ -36,7 +36,8 @@ The build plan, phase by phase, is in docs/BUILD_SPEC.md. Read both before start
 Python 3.11+, LangGraph 1.x + langchain-core, langgraph-checkpoint-postgres, FastAPI, SQLAlchemy 2,
 pydantic-settings, Supabase Postgres + pgvector (local: Docker postgres with pgvector), yfinance,
 feedparser, holidays (NSE calendar), arch, lightgbm, statsmodels, fastembed (bge-small-en),
-Groq (llama-3.1-8b-instant analysts, llama-3.3-70b-versatile critic/chat), Gemini 2.5 Flash-Lite overflow,
+Groq (openai/gpt-oss-20b analysts, openai/gpt-oss-120b critic/chat, qwen/qwen3.8-27b overflow;
+the Llama models were retired, swap approved 11 Dec 2026), Gemini 3.5 Flash-Lite overflow,
 Resend email, LangSmith tracing, pytest. Dashboard: Next.js on Vercel with Supabase Auth.
 Scheduled runs: GitHub Actions (never an in-process scheduler). API: Render free web service.
 
