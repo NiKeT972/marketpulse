@@ -1,4 +1,4 @@
-"""Demo mode: four fictional companies and a scripted scenario (CLAUDE.md rule 10).
+"""Demo mode: four fictional companies and a scripted scenario.
 
 Never generate news about real listed companies here. Prices are synthetic but deterministic: each
 day's return is derived from a hash of (ticker, day), so history is stable across runs. The session

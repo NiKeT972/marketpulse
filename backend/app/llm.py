@@ -1,4 +1,4 @@
-"""Structured LLM calls with retry, overflow and rules fallback (CLAUDE.md rule 4).
+"""Structured LLM calls with retry, overflow and rules fallback.
 
 `call_structured` walks a chain of clients (analysts: gpt-oss-20b -> Qwen -> Gemini; critic and
 chat: gpt-oss-120b -> Qwen -> Gemini; see `app.llm_clients`). Each client is retried with exponential backoff;

@@ -431,7 +431,7 @@ Revised 3 Dec: about 13 build days from 4 Dec get v1 live on 19 Dec, before the 
 
 &#91;embedded content: build plan · 8 build phases, then soak, labelling and event study\]
 
-The top eight rows are build work; the bottom four need calendar time. Each build step is done only when its exit check passes. Each one is a phase in the Claude Code build spec:
+The top eight rows are build work; the bottom four need calendar time. Each build step is done only when its exit check passes. Each one is a build phase:
 
 1. **Core fixes** — all 14 v0.1 tests pass, plus new tests for F1, F2, F8, F10, F13, F16 and F17. Postgres runs locally via Docker.
 2. **ETL pipeline** — the backfill from 2019 loads 15 tickers. Every DQ check has a test, including a TMPV demerger fixture for DQ-7. Re-running a day changes nothing.
