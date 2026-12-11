@@ -230,7 +230,7 @@ hosts get added when Phase 2 needs them.
 - LightGBM uses its native API, so scikit-learn is not needed.
 - `statsmodels` from the stack list is not used yet (scipy covers the tests).
 
-## Phase 4 — Live data + Groq (10–11 Dec 2026)
+## Phase 4 — Live data + Groq (10–11 Dec 2026) — blocked on model choice
 
 **Status: code done and tested; the exit-check run with real LLMs is still pending.** The
 cloud environment has no `GROQ_API_KEY`, `GEMINI_API_KEY`, `LANGSMITH_API_KEY` or
@@ -284,8 +284,44 @@ Once the owner adds the four variables to the environment, a new session can run
   A run at 01:54 IST on 11 Dec (`2026-12-11-post_close-f830eed4`) correctly blocked every ticker
   on DQ-1/DQ-6 because the 11 Dec session had not traded yet.
 
-**Still to do for the exit check** (needs the keys): one live post-close run with the LLMs, then
-`cli trace RUN_ID` to show models per node, tokens (8B < 25K, 70B < 15K) and any fallbacks.
+**Live run with keys, 11 Dec 2026 (17:30 IST) — exit check NOT passed: the spec's models are gone.**
+Keys for Groq, Gemini and LangSmith were set. Fresh container again: local Postgres 16 + pgvector,
+migrations, `make test` (140 passed), `make backfill`, `make backtest` (EVALUATION.md left at the
+reviewed version). Then `cli run --type post_close --date 2026-12-11`:
+`2026-12-11-post_close-d101b2b3`, status done in 49 s, 15 tickers, but **0 tokens**:
+
+```
+gemini-2.5-flash-lite                      calls 28  failed 28  tokens 0
+llama-3.1-8b-instant                       calls 23  failed 23  tokens 0
+llama-3.3-70b-versatile                    calls  5  failed  5  tokens 0
+meta-llama/llama-4-scout-17b-16e-instruct  calls 28  failed 28  tokens 0
+method:model per node: critic rules x15, filings rules x8, news rules x15, quant code:EWMA x15
+```
+
+Every call got HTTP 404, checked by hand against the APIs with the same keys:
+- Groq: `llama-3.1-8b-instant` and `llama-3.3-70b-versatile` -> `model_not_found`. Groq's
+  `/models` list for this key has no Llama chat models at all (no Scout either). Active chat
+  models: `openai/gpt-oss-20b`, `openai/gpt-oss-120b`, `qwen/qwen3.8-27b`, `allam-2-7b`.
+- Gemini: `gemini-2.5-flash-lite` -> 404 "no longer available to new users", suggesting
+  `gemini-3.5-flash-lite`.
+- The fallback chain behaved as designed: each 404 is a `SkipModel`, the chain moved on at once,
+  and every ticker finished on rules with `method=rules` recorded. One ticker failing never
+  failed the run.
+- LangSmith: tracing is on, but the key is a tracing-only key, so `cli trace` cannot read the
+  trace back (`403: projects:read is not allowed for tracing keys`). The trace for the run_id should
+  be in the `marketpulse` project in the LangSmith UI; reading it from the CLI needs a personal or
+  service key with read access.
+- Quant names EWMA again for every ticker. Confirmed this is the no-look-ahead rule, not a bug:
+  the backtest in this fresh container was scored through 11 Dec (`window_end = 2026-12-11`), and
+  `champion_for` only uses picks with `window_end < session`, so the picks (ADANIENT LightGBM-HAR,
+  INFY GARCH, LT hist22, TCS GJR, ...) apply from the 14 Dec session. EWMA is the fallback champion.
+- `llm_calls` (84) counts attempts, failed ones included; tokens are only from answered calls.
+
+**Needs the owner's decision (stack change, CLAUDE.md says ask first):** replacement models.
+Proposal: analysts `openai/gpt-oss-20b`, critic/chat `openai/gpt-oss-120b`, overflow
+`qwen/qwen3.8-27b` then `gemini-3.5-flash-lite`, then rules. Their free-tier token limits must be
+re-checked in the Groq console before the per-run budgets (25K / 15K) are carried over.
+After that: one more live run and `cli trace` for the exit check.
 
 **Decisions to review**
 - Analysts overflow to Scout before Gemini (the spec gives the order for the 70B chain only);
