@@ -52,3 +52,29 @@ def test_previous_trading_day_and_ist_date():
 def test_unknown_run_type_rejected():
     with pytest.raises(ValueError):
         session_date_for("midday", date(2026, 12, 3))  # type: ignore[arg-type]
+
+
+# --- schedule (Phase 5) ---
+
+
+def test_schedule_check_deadlines_holidays_and_manual_runs():
+    from datetime import datetime, timezone
+
+    from app.calendar import approval_close, schedule_check
+
+    utc = timezone.utc
+    # 11 Dec 2026 is a Friday. post_close deadline 18:30 IST = 13:00 UTC.
+    assert schedule_check("post_close", datetime(2026, 12, 11, 11, 17, tzinfo=utc),
+                          scheduled=True)[0] == "run"
+    late = schedule_check("post_close", datetime(2026, 12, 11, 13, 1, tzinfo=utc), scheduled=True)
+    assert late[0] == "missed_late" and "18:30" in late[1]
+    # Manual runs and explicit dates skip the validity window.
+    assert schedule_check("post_close", datetime(2026, 12, 11, 13, 1, tzinfo=utc),
+                          scheduled=False)[0] == "run"
+    # pre_market deadline 08:45 IST = 03:15 UTC.
+    assert schedule_check("pre_market", datetime(2026, 12, 11, 3, 16, tzinfo=utc),
+                          scheduled=True)[0] == "missed_late"
+    # Holidays win over lateness.
+    assert schedule_check("post_close", datetime(2026, 10, 2, 14, 0, tzinfo=utc),
+                          scheduled=True)[0] == "skipped_holiday"
+    assert approval_close("pre_market", date(2026, 12, 11)).astimezone(utc).hour == 3  # 09:10 IST

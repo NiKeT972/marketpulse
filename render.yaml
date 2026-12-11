@@ -1,0 +1,36 @@
+# Render Blueprint for the MarketPulse API (DESIGN §8, §9.2). Free web service: it sleeps after
+# 15 minutes idle and takes about a minute to wake. Scheduled runs do not depend on it; they run
+# on GitHub Actions. Secrets are `sync: false`: Render asks for their values when the Blueprint
+# is created, and they never live in this file.
+services:
+  - type: web
+    name: marketpulse-api
+    runtime: python
+    plan: free
+    region: singapore
+    rootDir: backend
+    buildCommand: pip install -e .
+    startCommand: uvicorn app.api.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.12.8"
+      - key: MODE
+        value: live
+      - key: LANGSMITH_PROJECT
+        value: marketpulse
+      - key: DATABASE_URL          # Supabase session pooler (port 5432), postgresql+psycopg://
+        sync: false
+      - key: SUPABASE_URL          # https://<project-ref>.supabase.co (JWKS for login tokens)
+        sync: false
+      - key: SUPABASE_JWT_SECRET   # optional: legacy HS256 secret, only if the project still uses it
+        sync: false
+      - key: OWNER_EMAIL
+        sync: false
+      - key: INTERNAL_CRON_SECRET  # same value as the GitHub secret of that name
+        sync: false
+      - key: RESEND_API_KEY        # optional until Phase 6 (email)
+        sync: false
+      - key: LANGSMITH_API_KEY     # optional: traces of approvals/resumes
+        sync: false

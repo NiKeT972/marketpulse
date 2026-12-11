@@ -24,6 +24,7 @@ dependencies = [
     "arch>=7.0",
     "lightgbm>=4.0",
     "scipy>=1.11",
+    "pyjwt[crypto]>=2.9",
 ]
 
 [project.optional-dependencies]

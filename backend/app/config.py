@@ -31,6 +31,12 @@ class Settings(BaseSettings):
     resend_api_key: SecretStr | None = None
     owner_email: str | None = None
 
+    # Phase 5: API auth and the expiry job. SUPABASE_URL gives the JWKS endpoint for the new
+    # asymmetric signing keys; SUPABASE_JWT_SECRET (legacy HS256) is accepted too while it exists.
+    supabase_url: str | None = None
+    supabase_jwt_secret: SecretStr | None = None
+    internal_cron_secret: SecretStr | None = None
+
     langsmith_tracing: bool = True  # traces go to LangSmith only when a key is set as well
 
     approval_threshold: Literal["medium", "high"] = "high"

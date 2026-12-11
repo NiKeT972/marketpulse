@@ -1,29 +1,41 @@
 """FastAPI service (DESIGN §7).
 
-Phase 1 exposes health, run history and the approval decision. Supabase JWT auth on every route
-except /health (fault F12) arrives in Phase 5: do not deploy this API publicly before then.
+Health (public), run history (reader), the approval decision (owner) and the expiry hook for
+GitHub Actions (shared secret). Every route except /health verifies a Supabase access token
+(fault F12, `app.api.auth`). On Render a missing required secret stops the service at startup.
 """
 
 from __future__ import annotations
 
-from typing import Literal
+import os
+from contextlib import asynccontextmanager
+from typing import AsyncIterator, Literal
 
-from fastapi import FastAPI, HTTPException
+from fastapi import Depends, FastAPI, HTTPException
 from pydantic import BaseModel
 from sqlalchemy import func, select
 
-from app import runner
+from app import runner, secrets_check
 from app.agents.graph import GRAPH_VERSION
+from app.api.auth import User, require_internal, require_owner, require_reader
 from app.config import NOT_ADVICE_FOOTER, get_settings
 from app.db.models import FindingRow, Run, VerdictRow
 from app.db.session import session_scope
 
-app = FastAPI(title="MarketPulse API", version=GRAPH_VERSION)
+
+
+@asynccontextmanager
+async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+    if os.environ.get("RENDER", "").lower() == "true":  # fail fast in the cloud only
+        secrets_check.check("api", force=True)
+    yield
+
+
+app = FastAPI(title="MarketPulse API", version=GRAPH_VERSION, lifespan=lifespan)
 
 
 class DecisionIn(BaseModel):
     decisions: dict[str, Literal["approve", "reject"]]
-    decided_by: str | None = None
 
 
 def _run_dict(r: Run) -> dict:
@@ -49,14 +61,14 @@ def health() -> dict:
 
 
 @app.get("/runs")
-def list_runs(limit: int = 50) -> list[dict]:
+def list_runs(limit: int = 50, _: User = Depends(require_reader)) -> list[dict]:
     with session_scope() as s:
         runs = s.scalars(select(Run).order_by(Run.started_at.desc()).limit(min(limit, 200)))
         return [_run_dict(r) for r in runs]
 
 
 @app.get("/runs/{run_id}")
-def get_run(run_id: str) -> dict:
+def get_run(run_id: str, _: User = Depends(require_reader)) -> dict:
     with session_scope() as s:
         r = s.get(Run, run_id)
         if r is None:
@@ -69,9 +81,10 @@ def get_run(run_id: str) -> dict:
 
 
 @app.post("/runs/{run_id}/decision")
-def decide(run_id: str, body: DecisionIn) -> dict:
+def decide(run_id: str, body: DecisionIn, user: User = Depends(require_owner)) -> dict:
+    """Approve or reject paused alerts. decided_by is the signed-in owner, never client input."""
     try:
-        out = runner.resume_run(run_id, dict(body.decisions), decided_by=body.decided_by)
+        out = runner.resume_run(run_id, dict(body.decisions), decided_by=user.email)
     except KeyError:
         raise HTTPException(404, "run not found") from None
     except runner.VersionMismatch as exc:
@@ -79,3 +92,11 @@ def decide(run_id: str, body: DecisionIn) -> dict:
     except runner.NotPaused as exc:
         raise HTTPException(409, str(exc)) from None
     return {"run_id": out.run_id, "status": out.status}
+
+
+@app.post("/internal/expire-approvals", dependencies=[Depends(require_internal)])
+def expire_approvals() -> dict:
+    """Called by GitHub Actions at 09:12 and 20:02 IST: expire paused runs past their window."""
+    outs = runner.expire_overdue()
+    return {"expired": [o.run_id for o in outs if o.status != "error"],
+            "errors": {o.run_id: o.detail for o in outs if o.status == "error"}}

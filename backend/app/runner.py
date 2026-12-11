@@ -20,7 +20,8 @@ from langgraph.checkpoint.postgres import PostgresSaver
 from langgraph.types import Command
 
 from app.agents.graph import GRAPH_VERSION, Deps, build_graph
-from app.calendar import IST, RunType, holiday_name, ist_date, session_date_for
+from app.calendar import (IST, RunType, approval_close, holiday_name, ist_date, schedule_check,
+                          session_date_for)
 from app.config import get_settings
 from app.db import repo
 from app.db.models import EtlRun, Run, VerdictRow
@@ -145,16 +146,31 @@ def start_run(
     deps: Deps | None = None,
     extractor: Extractor | None = None,
     skip_etl: bool = False,
+    scheduled: bool = False,
 ) -> RunOutcome:
     """Run the pipeline for `run_type`. `today` overrides the IST calendar date (tests, backfills).
 
     `skip_etl` analyses whatever is already in the database (e.g. after `etl run`).
+    `scheduled` (GitHub Actions cron) enforces the start deadline: a late run records
+    `missed_late` and analyses nothing (DESIGN §6 rule 2). Manual runs and `today` overrides skip it.
     """
     settings = get_settings()
     mode = mode or settings.mode
-    today = today or ist_date(now or utcnow())
-    run_id = f"{today.isoformat()}-{run_type}-{uuid.uuid4().hex[:8]}"
+    started = now or utcnow()
+    run_id = f"{(today or ist_date(started)).isoformat()}-{run_type}-{uuid.uuid4().hex[:8]}"
+    action, why = schedule_check(run_type, started, scheduled=scheduled, today_ist=today)
+    today = today or ist_date(started)
     session_date = session_date_for(run_type, today)
+    if scheduled:
+        trigger = "schedule"
+
+    if action == "missed_late":
+        with session_scope() as s:
+            repo.create_run(s, run_id=run_id, run_type=run_type, session_date=session_date,
+                            trigger=trigger, mode=mode, status="missed_late", started_at=utcnow(),
+                            finished_at=utcnow(), graph_version=GRAPH_VERSION, error=why)
+        log.warning("missed_late: %s", why)
+        return RunOutcome(run_id, "missed_late", session_date, [], detail=why)
 
     if session_date is None:  # holiday check before anything is fetched (F2)
         reason = holiday_name(today)
@@ -249,3 +265,26 @@ def _expire_without_resume(s: Any, run: Run, reason: str) -> None:
     for v in s.query(VerdictRow).filter_by(run_id=run.run_id, approval="pending"):
         v.approval, v.decided_by, v.decided_at = "expired", "system", now
     run.status, run.finished_at, run.error = "expired", now, reason
+
+
+def expire_overdue(now: datetime | None = None) -> list[RunOutcome]:
+    """Expire every paused run whose approval window has closed (DESIGN §6 rule 5).
+
+    The window closes at 09:10 IST (pre-market) or 20:00 IST (post-close) on the IST date the run
+    started. One failing run never stops the others."""
+    from sqlalchemy import select
+
+    now = now or utcnow()
+    with session_scope() as s:
+        paused = [(r.run_id, r.run_type, r.started_at)
+                  for r in s.scalars(select(Run).where(Run.status == "paused"))]
+    out: list[RunOutcome] = []
+    for run_id, run_type, started_at in paused:
+        if now < approval_close(run_type, ist_date(started_at)):
+            continue
+        try:
+            out.append(expire_run(run_id))
+        except Exception as exc:  # noqa: BLE001
+            log.exception("could not expire %s", run_id)
+            out.append(RunOutcome(run_id, "error", None, [], detail=f"{type(exc).__name__}: {exc}"))
+    return out

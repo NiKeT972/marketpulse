@@ -30,7 +30,8 @@
 | --- | --- | --- | --- |
 | 0 | waiting on owner | | checklist given |
 | 1 | exit check passed, awaiting review | `phase 1: ...` | rebuilt from the design; the 14 v0.1 tests don't exist |
-| 4 | built and tested; live LLM run pending keys | `phase 4: ...` | GROQ/GEMINI/LANGSMITH keys not set in the cloud environment |
+| 4 | exit check passed, awaiting review | `phase 4: ...` | models swapped to gpt-oss/Qwen/Gemini 3.5 (owner approved) |
+| 5 | code done; waiting on the owner's setup checklist | `phase 5: ...` | then: migrate Supabase, dispatch a run, verify pause/resume on Render |
 
 ## Phase 1: core fixes (3 Dec 2026)
 
@@ -586,3 +587,47 @@ After that: one more live run and `cli trace` for the exit check.
   through 10 Dec, so under the no-look-ahead rule they apply from the next session; 10 Dec used
   the EWMA fallback. Worth confirming on the next run.
 - Groq free-tier limits were not re-checked in the console (no key here); the caps are settings.
+
+
+## Phase 5 — Cloud deploy (11 Dec 2026): code done, waiting on the owner's setup
+
+**Built**
+- `.github/workflows/`: `run-pre-market.yml` (`7 2 * * 1-5`, 07:37 IST) and `run-post-close.yml`
+  (`17 11 * * 1-5`, 16:47 IST) call the reusable `_pipeline.yml`: job `etl` then `agents`
+  (needs: etl). Each job retries once after 10 minutes. Scheduled runs pass `--scheduled`, so a
+  start after 08:45 / 18:30 IST records `missed_late`. Manual dispatch takes `date` and `dry_run`.
+  `expire-approvals.yml` (09:12 and 20:02 IST) POSTs to Render; `weekly-backtest.yml` (Fri 18:57
+  IST, table as an artifact); `keepalive.yml` (monthly DB ping + keep-alive commit); `ci.yml`
+  (pytest against pgvector/pg16 on push and PR). actionlint: clean. All keys come from secrets.
+- `etl run` now uses the same `ensure_etl` as in-process runs, so a pre-market ETL first loads
+  the session's prices if the post-close ETL missed them.
+- Fail fast (`app/secrets_check.py`): on GitHub Actions (`CI=true`), Render (`RENDER=true`) or
+  `STRICT_SECRETS=true`, a command missing a required secret exits 2 naming it (never the value).
+  Live runs need DATABASE_URL and GROQ_API_KEY; Gemini, LangSmith and OWNER_EMAIL only warn.
+  Locally nothing changes (rules fallback, local database).
+- `calendar.schedule_check`: run / skipped_holiday / missed_late; `cli run --dry-run` prints it.
+  Checked: 2 Oct 2026 -> skipped_holiday (Mahatma Gandhi Jayanti); 12 Dec -> weekend.
+- API auth (`app/api/auth.py`): every route except /health needs a Supabase access token.
+  Asymmetric tokens (the new signing keys) are verified against
+  `{SUPABASE_URL}/auth/v1/.well-known/jwks.json`; legacy HS256 tokens only if SUPABASE_JWT_SECRET
+  is set (this settles the Phase 0 key question: both work, no decision needed). Audience
+  `authenticated`, expiry enforced, `alg: none` refused. Owner = OWNER_EMAIL; readers = `app_users`
+  rows; anyone else 403. /runs* are reader routes; the decision route is owner-only and records the
+  signed-in email as `decided_by` (no longer taken from the request body).
+- `POST /internal/expire-approvals` (header `X-Internal-Secret`, constant-time compare; 503 when
+  the secret is not configured) and `cli expire-overdue` expire paused runs whose window closed
+  (09:10 / 20:00 IST on the run's date).
+- `render.yaml`: free web service in Singapore, `rootDir: backend`, uvicorn, health check /health,
+  secrets as `sync: false`. API memory after startup: about 217 MB (free plan: 512 MB).
+- Tests: 159 passed (+12: JWT HS256 / JWKS / expired / forged / wrong audience / alg none, roles,
+  owner-only decision with decided_by, internal secret, overdue expiry, schedule rules, missed_late
+  run, secrets checks).
+
+**Still to do for the exit check** (needs the owner's setup): migrate Supabase, dispatch the
+post-close workflow, see it pause on a high verdict, resume it with POST /runs/{id}/decision on
+Render, and dispatch a dry run for a holiday date.
+
+**Branches:** the repo's default branch is `claude/magical-tesla-39xlvm` (Phase 0). Scheduled
+workflows only run from the default branch, so this work has to reach it. `main` has an owner
+commit (6 Dec, "Tidy docs and docstrings") that deletes docs/BUILD_SPEC.md, which CLAUDE.md
+still points to; waiting on the owner.

@@ -194,3 +194,18 @@ def test_naive_timestamp_cannot_be_stored(db):  # F13
         with session_scope() as s:
             s.add(Run(run_id="r2", run_type="post_close", status="running", graph_version="x",
                       started_at=datetime(2026, 12, 3, 10, 0)))
+
+
+def test_scheduled_run_after_deadline_records_missed_late_and_fetches_nothing(db):
+    class Boom:
+        def __getattr__(self, name):
+            raise AssertionError("a late run must not fetch anything")
+
+    late = datetime(2026, 12, 3, 13, 5, tzinfo=timezone.utc)  # 18:35 IST, after 18:30
+    out = runner.start_run("post_close", mode="demo", now=late, scheduled=True, deps=Deps(),
+                           extractor=Boom())
+    assert out.status == "missed_late" and "18:30" in out.detail
+    with session_scope() as s:
+        run = s.get(Run, out.run_id)
+        assert run.status == "missed_late" and run.trigger == "schedule"
+        assert s.scalar(select(func.count()).select_from(VerdictRow)) == 0

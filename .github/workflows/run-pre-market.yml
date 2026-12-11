@@ -1,0 +1,29 @@
+# pre_market run: 07:37 IST, deadline 08:45 IST (DESIGN §6). Odd minutes on purpose: GitHub delays top-of-hour crons.
+name: run-pre-market
+
+on:
+  schedule:
+    - cron: "7 2 * * 1-5"
+  workflow_dispatch:
+    inputs:
+      date:
+        description: "Treat this IST date as today (YYYY-MM-DD); empty = today"
+        required: false
+        default: ""
+      dry_run:
+        description: "Only print run / skipped_holiday / missed_late"
+        type: boolean
+        default: false
+
+concurrency:
+  group: run-pre-market
+  cancel-in-progress: false
+
+jobs:
+  pipeline:
+    uses: ./.github/workflows/_pipeline.yml
+    with:
+      run_type: pre_market
+      date: ${{ inputs.date || '' }}
+      dry_run: ${{ inputs.dry_run || false }}
+    secrets: inherit

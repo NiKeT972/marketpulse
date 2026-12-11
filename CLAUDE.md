@@ -50,11 +50,15 @@ Scheduled runs: GitHub Actions (never an in-process scheduler). API: Render free
 - `python -m app.cli run --type pre_market|post_close [--demo] [--date YYYY-MM-DD]` (from backend/)
 - `python -m app.cli resume RUN_ID --approve T1 --reject T2 [--by EMAIL]`
 - `python -m app.cli expire RUN_ID`
+- `python -m app.cli expire-overdue` — expire every paused run past its approval window (09:10 / 20:00 IST)
 - `python -m app.cli trace RUN_ID [--no-langsmith]` — token totals per model, method/model per node,
   fallbacks, and the LangSmith trace summary
 - `python -m app.cli db upgrade`, `python -m app.cli seed watchlist`
 - `make backfill` — live price history since 2019 (15 tickers + India VIX) with DQ checks
 - `python -m app.cli run ... --skip-etl` — analyse what the database already holds
+- `python -m app.cli run ... --scheduled` — cron run: late start records `missed_late`; `--dry-run` prints
+  run / skipped_holiday / missed_late and touches nothing
+- On GitHub Actions (`CI=true`) and Render (`RENDER=true`) a missing required secret exits 2 and names it
 - `python -m app.cli etl run --type pre_market|post_close [--demo] [--date YYYY-MM-DD]`
 - `python -m app.cli etl backfill --since 2019-01-01 [--demo] [--date YYYY-MM-DD]`
 - `make backtest` / `python -m app.cli forecast backtest [--ticker T1,T2] [--oos 500] [--out FILE]`
