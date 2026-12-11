@@ -41,6 +41,26 @@ def latest_findings(findings: Iterable[Finding]) -> dict[tuple[str, str], Findin
     return out
 
 
+# A news-only medium needs a credible source and a confident analyst to stand (fault: 12 of 15
+# tickers came out medium on 11 Dec, mostly from broker notes and market round-ups).
+NEWS_MEDIUM_MIN_CONFIDENCE = 0.7
+NEWS_MEDIUM_MAX_TIER = 2
+
+
+def news_only_unconfirmed(bundle: Bundle, findings: list[Finding]) -> bool:
+    """True when the only medium+ finding is news, with no filing or price shock behind it, and the
+    news cites no tier-1/2 source or the analyst is not confident."""
+    medium_plus = [f for f in findings if IMPACT_RANK[f.impact] >= IMPACT_RANK["medium"]]
+    if not medium_plus or any(f.agent != "news" for f in medium_plus):
+        return False
+    tiers = {n.id: n.tier for n in bundle.news}
+    for f in medium_plus:
+        credible = any(tiers.get(e, 3) <= NEWS_MEDIUM_MAX_TIER for e in f.evidence_ids)
+        if credible and f.confidence >= NEWS_MEDIUM_MIN_CONFIDENCE:
+            return False
+    return True
+
+
 def rules_verdict(bundle: Bundle, findings: list[Finding]) -> Verdict:
     """Combine one ticker's findings into a verdict using fixed rules."""
     t = bundle.ticker
@@ -61,6 +81,8 @@ def rules_verdict(bundle: Bundle, findings: list[Finding]) -> Verdict:
     # A lone tier-3-style news claim without price or filing support is capped at medium.
     if severity == "high" and len(rated) == 1 and top.agent == "news":
         severity = "medium"
+    if severity == "medium" and news_only_unconfirmed(bundle, usable):
+        severity = "low"
 
     dirs = {SIGNAL_DIR[f.signal] for f in rated if f.signal != "neutral"}
     direction = dirs.pop() if len(dirs) == 1 else ("mixed" if dirs else "none")

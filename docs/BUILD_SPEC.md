@@ -187,13 +187,14 @@ the dates and values). The whole post-close forecast step takes under 2 minutes 
 **Goal:** a real local run on 15 tickers inside the free-tier limits (DESIGN §9.1).
 
 **Exit check:** one live post-close run completes. The LangSmith trace shows the model per node, tokens,
-and any fallbacks. Total tokens are inside budget: 8B under 25K a run, 70B under 15K a run. Quant
+and any fallbacks. Total tokens are inside budget: analyst model under 30K a run, critic model under 15K a run. Quant
 findings name their champion model.
 
 **Prompt:**
 > Read CLAUDE.md and DESIGN §3 and §9.1. Do Phase 4 only.
-> Wire the real LLMs: analysts on llama-3.1-8b-instant, critic and chat on llama-3.3-70b-versatile,
-> overflow order 70B → llama-4-scout → Gemini 2.5 Flash-Lite → rules. Add a token-aware limiter:
+> Wire the real LLMs: analysts on openai/gpt-oss-20b, critic and chat on openai/gpt-oss-120b,
+> overflow order gpt-oss → qwen/qwen3.8-27b → Gemini 3.5 Flash-Lite → rules. (Originally the Llama
+> 8B/70B/Scout models and Gemini 2.5 Flash-Lite; swapped on 11 Dec 2026 when they were retired.) Add a token-aware limiter:
 > concurrency 2, read Groq's x-ratelimit headers, back off on 429. The critic LLM reviews at most 6
 > tickers a run, highest rule severity first; the rest use the rules critic. Enable LangSmith tracing.
 > Record tokens_in/out and llm_calls on runs. Run one live post-close run locally and show me the trace
@@ -263,7 +264,7 @@ page, with evaluation scripts for DESIGN §11, including the forecasting row.
 
 **Exit check:** chat answers "why was ADANIENT flagged on <date>?" with citations and refuses
 "should I buy X?". 30 dev-set labels are saved. The metrics page shows analyst accuracy vs rules, the
-QLIKE table, VaR breach rates and run success rate. The critic model choice (70B vs Scout) is decided on
+QLIKE table, VaR breach rates and run success rate. The critic model choice (gpt-oss-120b vs Qwen) is decided on
 the dev set and recorded in docs/EVALUATION.md.
 
 **Prompt:**
@@ -273,7 +274,7 @@ the dev set and recorded in docs/EVALUATION.md.
 > refusing buy/sell/target questions with the fixed reply. Build the Label page flow and POST /labels.
 > Build evaluation scripts writing docs/EVALUATION.md: analyst accuracy and macro-F1 vs rules, the
 > forecasting table from backtest_results, the alert event study (runs once 10 trading days exist) and
-> ops metrics. Run the 70B vs Llama 4 Scout critic comparison on the dev set and record the decision.
+> ops metrics. Run the gpt-oss-120b vs qwen3.8-27b critic comparison on the dev set and record the decision.
 > Stop.
 
 ---

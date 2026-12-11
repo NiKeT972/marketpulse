@@ -81,7 +81,7 @@ def test_select_caps_at_six_highest_severity_first():
 
 
 def test_llm_can_lower_but_never_raise_severity():
-    fs = [f("news", "negative", "medium"), f("quant", "negative", "low")]
+    fs = [f("filings", "negative", "medium"), f("quant", "negative", "low")]
     base = rules_verdict(b(), fs)
     assert base.severity == "medium"
     up, _ = llm_review(b(), fs, base, [Fake("70b", [review("high")])], allow_revision=False)

@@ -32,6 +32,24 @@ GUARDRAILS = (
     "4. Reply with JSON matching the schema and nothing else.\n"
 )
 
+# What each impact level means (DESIGN §11 rubric). Without it the models rated routine items
+# "medium": 12 of 15 tickers on the 11 Dec live run.
+IMPACT_RUBRIC = (
+    "Impact scale (be strict; most days most companies are none or low):\n"
+    "- high: a material company-specific event that changes the business: quarterly results or "
+    "guidance, merger, acquisition or demerger, a regulator's order or penalty, fraud or default, "
+    "CEO/CFO exit, a contract or order large relative to the company's revenue, a credit rating "
+    "change.\n"
+    "- medium: a concrete company-specific event with plausible relevance but smaller scale: a "
+    "notable order or capacity addition, a court ruling, a price change on core products, a "
+    "fund-raise, a board-level appointment.\n"
+    "- low: minor or routine company news: product launches, marketing, awards, anniversaries, "
+    "small tie-ups, routine allotments or compliance filings.\n"
+    "- none: no company-specific event: index or market moves, lists of gainers and losers, sector "
+    "round-ups, analysts' or brokers' opinions, fund holdings changes, passing mentions.\n"
+    "When the items are mixed, rate the single most important event, not the volume of items.\n"
+)
+
 _DELIM = re.compile(r"<{2,}|>{2,}|</?\s*item\b[^>]*>?", re.IGNORECASE)
 _WS = re.compile(r"\s+")
 
@@ -89,6 +107,7 @@ def news_prompt(bundle: Bundle, feedback: str | None = None) -> str:
         "Headlines are short snippets; judge only what they say. Source tier 1 = exchange or "
         "regulator, 2 = major business outlet, 3 = other.",
         GUARDRAILS,
+        IMPACT_RUBRIC,
         "Return: signal (positive|negative|neutral|mixed), impact (none|low|medium|high), "
         "confidence 0-1, a summary of at most 2 sentences, and cited_ids.",
     ]
@@ -112,6 +131,7 @@ def filings_prompt(bundle: Bundle, feedback: str | None = None) -> str:
     parts = [
         f"You classify new NSE announcements from {bundle.name} ({bundle.ticker}).",
         GUARDRAILS,
+        IMPACT_RUBRIC,
         "Return: event_type, signal, impact, confidence 0-1, a summary of at most 2 sentences, "
         "and cited_ids.",
     ]

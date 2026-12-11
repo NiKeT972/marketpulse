@@ -277,7 +277,7 @@ def test_chains_follow_the_overflow_order():
     assert [c.name for c in ch.critic] == [MODEL_CRITIC, MODEL_OVERFLOW, MODEL_GEMINI]
     assert [c.name for c in ch.chat] == [MODEL_CRITIC, MODEL_OVERFLOW, MODEL_GEMINI]
     assert ch.analyst[-1].url == GEMINI_URL
-    assert ch.budget.caps[MODEL_ANALYST] == 25_000 and ch.budget.caps[MODEL_CRITIC] == 15_000
+    assert ch.budget.caps[MODEL_ANALYST] == 30_000 and ch.budget.caps[MODEL_CRITIC] == 15_000
     assert ch.limiter.concurrency == 2
 
 

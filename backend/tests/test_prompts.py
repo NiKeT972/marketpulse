@@ -74,3 +74,13 @@ def test_schema_violation_falls_back_to_rules():
     assert res.method == "rules" and res.attempts == 3 and "recommendation" in (res.error or "")
     f = run_filings_analyst(bundle(), [])
     assert f.method == "rules" and f.model is None and f.event_type == "regulatory"
+
+
+def test_news_and_filings_prompts_carry_the_impact_rubric():
+    from app.agents.prompts import IMPACT_RUBRIC, filings_prompt, news_prompt
+    from app.agents.schemas import Bundle
+
+    bundle = Bundle(ticker="AAA", name="AAA", session_date="2026-12-03")
+    for prompt in (news_prompt(bundle), filings_prompt(bundle)):
+        assert IMPACT_RUBRIC in prompt
+        assert prompt.index(IMPACT_RUBRIC) < prompt.rindex("<<<UNTRUSTED_DATA>>>")  # before the data

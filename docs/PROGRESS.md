@@ -371,6 +371,24 @@ run 2026-12-11-post_close-5e15ffc7 (live, session 2026-12-11): paused
   0 failures), `…-12e79978` (9 json_validate_failed, fixed above), `…-1ff5847b` (25,531 on the
   analyst model, the race fixed above). Both paused runs were expired before the rows were cleared.
 
+**Follow-ups after review (owner said yes to all three, 11 Dec):**
+1. *Stricter severity.* `IMPACT_RUBRIC` in the news and filings prompts defines each level, with
+   index moves, broker opinions, round-ups and routine filings rated low or none. In code, a
+   news-only medium with no filing or price shock behind it drops to low unless it cites a
+   tier-1/2 source with confidence >= 0.7 (`critic.news_only_unconfirmed`); the critic LLM can never
+   go above that draft. Same 11 Dec inputs (`--skip-etl`), run `2026-12-11-post_close-e5d02da7`:
+   high/medium/low/none went from 1/12/2/0 to **1/4/9/1**. Still medium: NTPC 9 GW MoU + new MD,
+   TCS deal win, Bharti data-centre expansion, Infosys contract and wage rules. HDFCBANK (broker
+   notes, market moves) is now none; ITC's anniversary, ICICI's ESOP allotment and SBI's compliance
+   filings are low.
+2. *Analyst budget 30K* (`BUDGET_ANALYST_TOKENS`). The rubric adds about 250 tokens a call, so that
+   run used 28,498 of 30K on gpt-oss-20b (one filings call overflowed to Qwen, as designed) and
+   5,276 of 15K on gpt-oss-120b.
+3. *Docs.* DESIGN.md (model change note, agent table, stack table, §9.1 rewritten with the measured
+   limits and tokens, decisions, open question on the critic model) and BUILD_SPEC.md now name the
+   new models.
+Tests: 147 passed (+3: rubric in prompts, news-only cap, filing/price support keeps medium).
+
 **Decisions to review**
 - **DQ-7 as written would quarantine real crashes** (ADANIENT has 12 real moves > 15% since 2019,
   e.g. −28% on 1 Feb 2023). Implemented: a jump within ±3 days of a split/bonus/demerger is an
@@ -559,11 +577,10 @@ After that: one more live run and `cli trace` for the exit check.
 **Decisions to review**
 - Analysts overflow to Qwen before Gemini (the spec gives the order for the critic chain only);
   analysts never overflow to gpt-oss-120b, to keep its daily quota for the critic and chat.
-- 12 of 15 verdicts came out medium on 11 Dec. The analysts may be rating impact generously;
-  worth tuning the news prompt or the severity rules before the brief goes to email.
-- The analyst budget is nearly used on a full day (24.3K of 25K). Headroom options: fewer
-  headlines per prompt (10 now) or a higher cap; the free tier allows it.
-- DESIGN.md and BUILD_SPEC.md still name the old models; CLAUDE.md's stack line is updated.
+- Medium verdicts and the analyst budget: done in the follow-ups above. If 30K keeps overflowing,
+  the next lever is 8 headlines per prompt instead of 10.
+- Groq's daily token caps for the gpt-oss models are not in the response headers; check them in
+  the console (two full runs use about 60K on gpt-oss-20b a day).
 - The quant sentences on 10 Dec all name EWMA, although the backtest picked other champions
   (e.g. MARUTI hist22, NTPC GARCH). In this fresh container the champions were picked with data
   through 10 Dec, so under the no-look-ahead rule they apply from the next session; 10 Dec used

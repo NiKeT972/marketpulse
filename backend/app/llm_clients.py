@@ -3,7 +3,7 @@
 Both providers expose an OpenAI-compatible chat-completions endpoint, so one small httpx client
 serves both. Every call:
 
-1. checks the run's token budget for that model (analyst model under 25K a run, critic
+1. checks the run's token budget for that model (analyst model under 30K a run, critic
    model under 15K) and skips the
    model when it is spent, so the chain overflows instead of breaking the free-tier cap;
 2. goes through the shared `RateLimiter`: at most 2 calls in flight, and a wait when Groq's

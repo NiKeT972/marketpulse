@@ -1,7 +1,7 @@
 """F17 per-ticker isolation, F8 fingerprints, revision rule, rules critic behaviour."""
 
 from app.agents.critic import fingerprint, latest_findings, review_all, revision_requests, rules_verdict
-from app.agents.schemas import Bundle, Finding
+from app.agents.schemas import Bundle, Finding, NewsInput
 
 
 def b(t="AAA", **kw) -> Bundle:
@@ -49,9 +49,34 @@ def test_latest_attempt_wins():
     assert latest_findings(fs)[("AAA", "news")].signal == "negative"
 
 
+def n(i, tier):
+    return NewsInput(id=f"news:{i}", title=f"headline {i}", source="src", tier=tier,
+                     published_at="2026-12-03T10:00")
+
+
 def test_lone_news_claim_is_capped_at_medium():
-    v = rules_verdict(b(), [f("news", "positive", "high", conf=0.9), f("quant")])
+    bundle = b(news=[n(1, 2)])
+    v = rules_verdict(bundle, [f("news", "positive", "high", conf=0.9, ev=["news:1"]), f("quant")])
     assert v.severity == "medium"
+
+
+def test_news_only_medium_needs_credible_source_and_confidence():
+    bundle = b(news=[n(1, 2), n(2, 3)])
+    tier2 = f("news", "positive", "medium", conf=0.8, ev=["news:1"])
+    assert rules_verdict(bundle, [tier2, f("quant")]).severity == "medium"
+    tier3 = f("news", "positive", "medium", conf=0.9, ev=["news:2"])
+    assert rules_verdict(bundle, [tier3, f("quant")]).severity == "low"
+    unsure = f("news", "positive", "medium", conf=0.6, ev=["news:1"])
+    assert rules_verdict(bundle, [unsure, f("quant")]).severity == "low"
+    uncited = f("news", "positive", "high", conf=0.9, ev=["news:99"])  # id not in the bundle
+    assert rules_verdict(bundle, [uncited, f("quant")]).severity == "low"
+
+
+def test_news_medium_stands_when_a_filing_or_price_shock_backs_it():
+    bundle = b(news=[n(2, 3)])
+    news = f("news", "positive", "medium", conf=0.9, ev=["news:2"])
+    assert rules_verdict(bundle, [news, f("filings", "positive", "medium")]).severity == "medium"
+    assert rules_verdict(bundle, [news, f("quant", "positive", "medium")]).severity == "medium"
 
 
 def test_revision_requested_only_for_weak_unsupported_contradiction():

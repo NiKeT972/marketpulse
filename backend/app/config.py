@@ -36,9 +36,9 @@ class Settings(BaseSettings):
     approval_threshold: Literal["medium", "high"] = "high"
     max_concurrency: int = 2
 
-    # LLM budget per run (DESIGN §9.1): analyst model under 25K tokens, critic model under 15K;
+    # LLM budget per run (DESIGN §9.1): analyst model under 30K tokens, critic model under 15K;
     # overflow models capped. The original 8B/70B Llama models were retired on Groq (11 Dec 2026).
-    budget_analyst_tokens: int = 25_000
+    budget_analyst_tokens: int = 30_000  # 25K was 97% used on a full day (11 Dec)
     budget_critic_tokens: int = 15_000
     budget_overflow_tokens: int = 30_000
     critic_llm_max_tickers: int = 6
