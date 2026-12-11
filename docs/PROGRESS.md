@@ -623,6 +623,12 @@ After that: one more live run and `cli trace` for the exit check.
   owner-only decision with decided_by, internal secret, overdue expiry, schedule rules, missed_late
   run, secrets checks).
 
+- Two manual helper workflows, so no database URL or token ever goes through chat:
+  `setup-database.yml` (migrate, seed, backfill since 2019, backtest; idempotent) and
+  `api-smoke.yml` (signs in as the owner via Supabase's password grant, masks the token, checks
+  /health and that /runs refuses no token, reads a run, and optionally sends the decision).
+- CI passed on GitHub for bb6ae07.
+
 **Still to do for the exit check** (needs the owner's setup): migrate Supabase, dispatch the
 post-close workflow, see it pause on a high verdict, resume it with POST /runs/{id}/decision on
 Render, and dispatch a dry run for a holiday date.
