@@ -24,13 +24,12 @@ services:
         sync: false
       - key: SUPABASE_URL          # https://<project-ref>.supabase.co (JWKS for login tokens)
         sync: false
-      - key: SUPABASE_JWT_SECRET   # optional: legacy HS256 secret, only if the project still uses it
-        sync: false
       - key: OWNER_EMAIL
         sync: false
       - key: INTERNAL_CRON_SECRET  # same value as the GitHub secret of that name
         sync: false
-      - key: RESEND_API_KEY        # optional until Phase 6 (email)
-        sync: false
-      - key: LANGSMITH_API_KEY     # optional: traces of approvals/resumes
-        sync: false
+      # Add these by hand in the Render dashboard only when you have a real value. Never fill
+      # them with placeholders: a placeholder SUPABASE_JWT_SECRET would be accepted as a key.
+      #   SUPABASE_JWT_SECRET  legacy HS256 secret, only if the project still uses it
+      #   LANGSMITH_API_KEY    traces of approvals/resumes
+      #   RESEND_API_KEY       email (Phase 6)
