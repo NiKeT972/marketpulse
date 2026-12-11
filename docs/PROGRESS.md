@@ -358,9 +358,15 @@ run 2026-12-11-post_close-5e15ffc7 (live, session 2026-12-11): paused
 - Paused at the approval gate on RELIANCE (high: "Reliance settles KG-D6 gas dispute, reducing
   regulatory uncertainty"). Left paused. No buy/sell/hold or price-target wording in the output.
 - Quant findings name their model; all EWMA for this session for the no-look-ahead reason above.
-- **LangSmith trace summary: still to show.** Tracing is on, but the current key is tracing-only
-  (cannot read). The owner will add a key with read access; then
-  `cli trace 2026-12-11-post_close-5e15ffc7` prints the LangSmith summary and URL.
+- **LangSmith (owner's screenshot of the dashboard, 11 Dec):** project `marketpulse`, 7 traces
+  in 7 days, total cost $0.03, **103.1K tokens**, error rate 0%, P50 latency 21.65 s, P99 187.74 s.
+  The token total matches the database for the five live runs (0 + 10,463 + 30,810 + 30,899 +
+  30,898 = 103,070), so every model call was traced with its usage. Per-node models are in the
+  trace for `2026-12-11-post_close-5e15ffc7`. `cli trace` still cannot read LangSmith from here:
+  the key is tracing-only (403 `projects:read`); a personal or service key fixes that.
+
+**Phase 4 exit check: passed** (LangSmith evidence by screenshot; CLI read-back pending a key).
+
 - Earlier attempts, for the record: `…-990884f6` (light load after a rules run, 10.5K tokens,
   0 failures), `…-12e79978` (9 json_validate_failed, fixed above), `…-1ff5847b` (25,531 on the
   analyst model, the race fixed above). Both paused runs were expired before the rows were cleared.
