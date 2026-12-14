@@ -1,7 +1,7 @@
 # MarketPulse developer commands. Run from the repo root.
 PY ?= $(if $(wildcard .venv/bin/python),$(CURDIR)/.venv/bin/python,python3)
 
-.PHONY: install dev-db dev-db-down migrate test demo backfill backtest
+.PHONY: install dev-db dev-db-down migrate test demo backfill backtest demo-export web-install web-dev web-test
 
 install:  ## create .venv and install the backend with dev extras
 	python3 -m venv .venv
@@ -29,3 +29,15 @@ backfill:  ## live price history since 2019 for the watchlist and India VIX, wit
 
 backtest:  ## rolling volatility backtest for every eligible ticker -> docs/EVALUATION.md
 	cd backend && MODE=live $(PY) -m app.cli forecast backtest --out ../docs/EVALUATION.md
+
+demo-export:  ## write the static demo data (fictional companies) for the public demo site
+	cd backend && MODE=demo $(PY) -m app.cli export-demo --out ../web/public/demo
+
+web-install:  ## install the dashboard's npm packages
+	cd web && npm ci
+
+web-dev:  ## dashboard on http://localhost:3000 (NEXT_PUBLIC_DEMO=1 for the demo data)
+	cd web && npm run dev
+
+web-test:  ## dashboard unit tests, typecheck and a demo build
+	cd web && npm test && npm run typecheck && NEXT_PUBLIC_DEMO=1 npm run build

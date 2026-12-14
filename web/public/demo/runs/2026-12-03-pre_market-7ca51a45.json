@@ -1,0 +1,203 @@
+{
+ "run_id": "2026-12-03-pre_market-7ca51a45",
+ "run_type": "pre_market",
+ "session_date": "2026-12-02",
+ "trigger": "cli",
+ "mode": "demo",
+ "status": "done",
+ "started_at": "2026-12-14T06:27:30.969894+00:00",
+ "finished_at": "2026-12-14T06:27:31.060124+00:00",
+ "revisions": 0,
+ "tokens_in": 0,
+ "tokens_out": 0,
+ "llm_calls": 0,
+ "error": null,
+ "graph_version": "1.1.0",
+ "brief_md": "# MarketPulse · pre-market · 2 Dec · quiet\n\nSession analysed: 2026-12-02 (pre-market run).\n\n## Already alerted earlier\n- **BHARATFIN**: BHARATFIN fell 7.7%, 4.6× its EWMA forecast of 1.7%.\n- **ACMEINFRA**: ACMEINFRA rose 3.7%, 3.0× its EWMA forecast of 1.2%.\n\n## Quiet\nVAYUMOTORS, ZENFOODS\n\n---\nEducational project. Not investment advice.",
+ "token_usage": {
+  "fallbacks": [],
+  "llm_calls": 0,
+  "per_model": {},
+  "tokens_in": 0,
+  "tokens_out": 0
+ },
+ "findings": [
+  {
+   "run_id": "2026-12-03-pre_market-7ca51a45",
+   "ticker": "ACMEINFRA",
+   "agent": "quant",
+   "signal": "positive",
+   "impact": "medium",
+   "confidence": 0.8000473831948144,
+   "summary": "ACMEINFRA rose 3.7%, 3.0× its EWMA forecast of 1.2%.",
+   "event_type": "price_move",
+   "evidence_ids": [
+    "bar:ACMEINFRA:2026-12-02"
+   ],
+   "attempt": 1,
+   "method": "code",
+   "model": "EWMA",
+   "created_at": "2026-12-14T06:27:31.043128+00:00"
+  },
+  {
+   "run_id": "2026-12-03-pre_market-7ca51a45",
+   "ticker": "BHARATFIN",
+   "agent": "quant",
+   "signal": "negative",
+   "impact": "high",
+   "confidence": 0.95,
+   "summary": "BHARATFIN fell 7.7%, 4.6× its EWMA forecast of 1.7%.",
+   "event_type": "price_move",
+   "evidence_ids": [
+    "bar:BHARATFIN:2026-12-02"
+   ],
+   "attempt": 1,
+   "method": "code",
+   "model": "EWMA",
+   "created_at": "2026-12-14T06:27:31.043128+00:00"
+  },
+  {
+   "run_id": "2026-12-03-pre_market-7ca51a45",
+   "ticker": "VAYUMOTORS",
+   "agent": "quant",
+   "signal": "neutral",
+   "impact": "none",
+   "confidence": 0.6,
+   "summary": "VAYUMOTORS rose 0.4%, 0.3× its EWMA forecast of 1.5%.",
+   "event_type": "price_move",
+   "evidence_ids": [
+    "bar:VAYUMOTORS:2026-12-02"
+   ],
+   "attempt": 1,
+   "method": "code",
+   "model": "EWMA",
+   "created_at": "2026-12-14T06:27:31.043128+00:00"
+  },
+  {
+   "run_id": "2026-12-03-pre_market-7ca51a45",
+   "ticker": "ZENFOODS",
+   "agent": "quant",
+   "signal": "neutral",
+   "impact": "none",
+   "confidence": 0.9,
+   "summary": "ZENFOODS is on an ex-date; the 0.5% move is not assessed as a price shock.",
+   "event_type": "price_move",
+   "evidence_ids": [
+    "bar:ZENFOODS:2026-12-02"
+   ],
+   "attempt": 1,
+   "method": "code",
+   "model": null,
+   "created_at": "2026-12-14T06:27:31.043128+00:00"
+  }
+ ],
+ "verdicts": [
+  {
+   "run_id": "2026-12-03-pre_market-7ca51a45",
+   "ticker": "BHARATFIN",
+   "severity": "high",
+   "direction": "down",
+   "confidence": 0.95,
+   "headline": "BHARATFIN fell 7.7%, 4.6× its EWMA forecast of 1.7%.",
+   "rationale": "[quant/code] BHARATFIN fell 7.7%, 4.6× its EWMA forecast of 1.7%.",
+   "event_type": "price_move",
+   "evidence_ids": [
+    "bar:BHARATFIN:2026-12-02"
+   ],
+   "fingerprint": "4b36de318ac38b9a4bf7583cf221a940",
+   "already_alerted": true,
+   "approval": "n/a",
+   "decided_by": null,
+   "decided_at": null,
+   "method": "rules",
+   "model": null,
+   "created_at": "2026-12-14T06:27:31.049623+00:00"
+  },
+  {
+   "run_id": "2026-12-03-pre_market-7ca51a45",
+   "ticker": "ACMEINFRA",
+   "severity": "medium",
+   "direction": "up",
+   "confidence": 0.8,
+   "headline": "ACMEINFRA rose 3.7%, 3.0× its EWMA forecast of 1.2%.",
+   "rationale": "[quant/code] ACMEINFRA rose 3.7%, 3.0× its EWMA forecast of 1.2%.",
+   "event_type": "price_move",
+   "evidence_ids": [
+    "bar:ACMEINFRA:2026-12-02"
+   ],
+   "fingerprint": "b4834771ae3ae2a614294a9dff5c77fb",
+   "already_alerted": true,
+   "approval": "n/a",
+   "decided_by": null,
+   "decided_at": null,
+   "method": "rules",
+   "model": null,
+   "created_at": "2026-12-14T06:27:31.049623+00:00"
+  },
+  {
+   "run_id": "2026-12-03-pre_market-7ca51a45",
+   "ticker": "VAYUMOTORS",
+   "severity": "none",
+   "direction": "none",
+   "confidence": 0.6,
+   "headline": "VAYUMOTORS rose 0.4%, 0.3× its EWMA forecast of 1.5%.",
+   "rationale": "[quant/code] VAYUMOTORS rose 0.4%, 0.3× its EWMA forecast of 1.5%.",
+   "event_type": "price_move",
+   "evidence_ids": [
+    "bar:VAYUMOTORS:2026-12-02"
+   ],
+   "fingerprint": null,
+   "already_alerted": false,
+   "approval": "n/a",
+   "decided_by": null,
+   "decided_at": null,
+   "method": "rules",
+   "model": null,
+   "created_at": "2026-12-14T06:27:31.049623+00:00"
+  },
+  {
+   "run_id": "2026-12-03-pre_market-7ca51a45",
+   "ticker": "ZENFOODS",
+   "severity": "none",
+   "direction": "none",
+   "confidence": 0.9,
+   "headline": "ZENFOODS is on an ex-date; the 0.5% move is not assessed as a price shock.",
+   "rationale": "[quant/code] ZENFOODS is on an ex-date; the 0.5% move is not assessed as a price shock.",
+   "event_type": "price_move",
+   "evidence_ids": [
+    "bar:ZENFOODS:2026-12-02"
+   ],
+   "fingerprint": null,
+   "already_alerted": false,
+   "approval": "n/a",
+   "decided_by": null,
+   "decided_at": null,
+   "method": "rules",
+   "model": null,
+   "created_at": "2026-12-14T06:27:31.049623+00:00"
+  }
+ ],
+ "evidence": {
+  "bar:ACMEINFRA:2026-12-02": {
+   "kind": "quant",
+   "title": "Daily price bar 2026-12-02",
+   "url": null
+  },
+  "bar:ZENFOODS:2026-12-02": {
+   "kind": "quant",
+   "title": "Daily price bar 2026-12-02",
+   "url": null
+  },
+  "bar:BHARATFIN:2026-12-02": {
+   "kind": "quant",
+   "title": "Daily price bar 2026-12-02",
+   "url": null
+  },
+  "bar:VAYUMOTORS:2026-12-02": {
+   "kind": "quant",
+   "title": "Daily price bar 2026-12-02",
+   "url": null
+  }
+ },
+ "etl_run_id": "etl-2026-12-02-pre_market-b8c590ff"
+}

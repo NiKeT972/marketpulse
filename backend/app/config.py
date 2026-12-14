@@ -30,7 +30,12 @@ class Settings(BaseSettings):
     langsmith_api_key: SecretStr | None = None
     langsmith_project: str = "marketpulse"
     resend_api_key: SecretStr | None = None
+    resend_from: str | None = None  # default: Resend's test sender (delivers to the account owner only)
     owner_email: str | None = None
+    dashboard_url: str | None = None  # linked from the email brief
+
+    # Phase 6: browser origins allowed to call the API (comma-separated), e.g. the Vercel URLs.
+    allowed_origins: str = "http://localhost:3000"
 
     # Phase 5: API auth and the expiry job. SUPABASE_URL gives the JWKS endpoint for the new
     # asymmetric signing keys; SUPABASE_JWT_SECRET (legacy HS256) is accepted too while it exists.

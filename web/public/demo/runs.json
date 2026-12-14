@@ -1,0 +1,72 @@
+[
+ {
+  "run_id": "2026-12-03-post_close-1163f15b",
+  "run_type": "post_close",
+  "session_date": "2026-12-03",
+  "trigger": "cli",
+  "mode": "demo",
+  "status": "paused",
+  "started_at": "2026-12-14T06:27:31.413418+00:00",
+  "finished_at": null,
+  "revisions": 0,
+  "tokens_in": 0,
+  "tokens_out": 0,
+  "llm_calls": 0,
+  "error": null,
+  "graph_version": "1.1.0",
+  "severity_counts": {
+   "high": 1,
+   "low": 1,
+   "medium": 1,
+   "none": 1
+  },
+  "pending": [
+   "BHARATFIN"
+  ]
+ },
+ {
+  "run_id": "2026-12-03-pre_market-7ca51a45",
+  "run_type": "pre_market",
+  "session_date": "2026-12-02",
+  "trigger": "cli",
+  "mode": "demo",
+  "status": "done",
+  "started_at": "2026-12-14T06:27:30.969894+00:00",
+  "finished_at": "2026-12-14T06:27:31.060124+00:00",
+  "revisions": 0,
+  "tokens_in": 0,
+  "tokens_out": 0,
+  "llm_calls": 0,
+  "error": null,
+  "graph_version": "1.1.0",
+  "severity_counts": {
+   "high": 1,
+   "medium": 1,
+   "none": 2
+  },
+  "pending": []
+ },
+ {
+  "run_id": "2026-12-02-post_close-5e67827a",
+  "run_type": "post_close",
+  "session_date": "2026-12-02",
+  "trigger": "cli",
+  "mode": "demo",
+  "status": "done",
+  "started_at": "2026-12-14T06:27:30.126668+00:00",
+  "finished_at": "2026-12-14T06:27:30.826669+00:00",
+  "revisions": 0,
+  "tokens_in": 0,
+  "tokens_out": 0,
+  "llm_calls": 0,
+  "error": null,
+  "graph_version": "1.1.0",
+  "severity_counts": {
+   "high": 1,
+   "low": 1,
+   "medium": 1,
+   "none": 1
+  },
+  "pending": []
+ }
+]

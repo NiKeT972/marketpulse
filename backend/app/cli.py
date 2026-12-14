@@ -212,6 +212,10 @@ def main(argv: list[str] | None = None) -> int:
     fb.add_argument("--oos", type=int, default=500, help="out-of-sample sessions")
     fb.add_argument("--out", default=None, help="write the table to this markdown file")
 
+    xd = sub.add_parser("export-demo", help="write the demo site's static data (fictional companies)")
+    xd.add_argument("--out", default="../web/public/demo")
+    xd.add_argument("--date", type=date.fromisoformat, default=None)
+
     a = p.parse_args(argv)
     logging.basicConfig(level=logging.INFO if a.verbose else logging.WARNING,
                         format="%(levelname)s %(name)s: %(message)s")
@@ -249,6 +253,11 @@ def main(argv: list[str] | None = None) -> int:
         return _print_trace(a.run_id, langsmith=not a.no_langsmith)
     if a.cmd == "forecast":
         return _forecast(a)
+    if a.cmd == "export-demo":
+        from app.demo.export import DEMO_DAY, export
+        ids = export(a.out, a.date or DEMO_DAY)
+        print(f"demo data for {len(ids)} runs written to {a.out}")
+        return 0
 
     from app import runner
 

@@ -307,13 +307,20 @@ def reporter(state: RunState, runtime: Runtime[Deps]) -> dict[str, Any]:
         verdicts.append(vv)
     brief = build_brief(state["run_type"], date.fromisoformat(state["session_date"]), verdicts)
     to = deps.owner_email or get_settings().owner_email or "owner"
-    deps.emailer.send(to, brief.subject, brief.body_md)
+    sent, send_error = True, None
+    try:
+        deps.emailer.send(to, brief.subject, brief.body_md)
+    except Exception as exc:  # noqa: BLE001 - a failed email never fails the run
+        sent, send_error = False, f"email not sent ({deps.emailer.name}): {exc}"
+        log.error("%s: %s", state["run_id"], send_error)
     status = "expired" if "expired" in approvals.values() else "done"
     with session_scope() as s:
-        repo.log_alerts(s, state["run_id"], brief.alerted, f"{deps.emailer.name}:{to}")
+        if sent:  # unsent alerts stay unlogged, so the next run sends them
+            repo.log_alerts(s, state["run_id"], brief.alerted, f"{deps.emailer.name}:{to}")
         repo.update_run(s, state["run_id"], status=status, finished_at=utcnow(),
-                        brief_md=brief.body_md)
-    return {"report": brief.body_md, "trace": _trace("reporter", alerts=len(brief.alerted))}
+                        brief_md=brief.body_md, **({"error": send_error} if send_error else {}))
+    return {"report": brief.body_md,
+            "trace": _trace("reporter", alerts=len(brief.alerted), emailed=sent)}
 
 
 # --- graph -----------------------------------------------------------------------------------

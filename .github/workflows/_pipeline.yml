@@ -34,6 +34,9 @@ env:
   LANGSMITH_PROJECT: marketpulse
   OWNER_EMAIL: ${{ secrets.OWNER_EMAIL }}
   RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+  # Not secret: repository variables (Settings > Secrets and variables > Actions > Variables).
+  RESEND_FROM: ${{ vars.RESEND_FROM }}
+  DASHBOARD_URL: ${{ vars.DASHBOARD_URL }}
   SCHEDULED: ${{ github.event_name == 'schedule' && '--scheduled' || '' }}
   DATE_ARG: ${{ inputs.date != '' && format('--date {0}', inputs.date) || '' }}
 

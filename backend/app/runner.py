@@ -26,6 +26,7 @@ from app.config import get_settings
 from app.db import repo
 from app.db.models import EtlRun, Run, VerdictRow
 from app.db.session import session_scope
+from app.emailer import default_emailer
 from app.demo.fixtures import DemoExtractor
 from app.etl.extract.live import Extractor, LiveExtractor
 from app.etl.pipeline import EtlOutcome, run_etl
@@ -88,13 +89,21 @@ def default_deps() -> Deps:
     from app.llm_clients import build_chains
 
     settings = get_settings()
+    base = report_deps()
     if not settings.use_llm:
-        return Deps(critic_llm_max_tickers=settings.critic_llm_max_tickers)
+        return base
     chains = build_chains(settings)
     if not chains.analyst:
         log.warning("no LLM keys set (GROQ_API_KEY / GEMINI_API_KEY): analysts and critic use rules")
-    return Deps(llm_chain=chains.analyst, critic_chain=chains.critic,
-                critic_llm_max_tickers=settings.critic_llm_max_tickers)
+    base.llm_chain, base.critic_chain = chains.analyst, chains.critic
+    return base
+
+
+def report_deps() -> Deps:
+    """Deps for the reporter only (resume and expiry need no model): emailer and owner address."""
+    settings = get_settings()
+    return Deps(critic_llm_max_tickers=settings.critic_llm_max_tickers,
+                emailer=default_emailer(settings), owner_email=settings.owner_email)
 
 
 def _finish(result: dict[str, Any], run_id: str, session_date: date | None) -> RunOutcome:
@@ -247,7 +256,7 @@ def resume_run(
         with checkpointer() as cp:
             result = build_graph(cp).invoke(
                 Command(resume={"decisions": decisions, "decided_by": decided_by}),
-                _config(run_id, run_type, mode), context=deps or Deps())
+                _config(run_id, run_type, mode), context=deps or report_deps())
     finally:
         flush_tracing()
     return _finish(result, run_id, session_date)

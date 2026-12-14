@@ -209,3 +209,22 @@ def test_scheduled_run_after_deadline_records_missed_late_and_fetches_nothing(db
         run = s.get(Run, out.run_id)
         assert run.status == "missed_late" and run.trigger == "schedule"
         assert s.scalar(select(func.count()).select_from(VerdictRow)) == 0
+
+
+class _BrokenEmailer(ConsoleEmailer):
+    def __init__(self) -> None:
+        super().__init__(name="broken")
+
+    def send(self, to: str, subject: str, body_md: str) -> None:
+        raise RuntimeError("provider down")
+
+
+def test_failed_email_finishes_the_run_and_keeps_alerts_unsent(db):  # Phase 6
+    d = Deps(emailer=_BrokenEmailer(), owner_email="owner@test")
+    out = runner.start_run("post_close", mode="demo", today=TODAY, deps=d)
+    done = runner.resume_run(out.run_id, {"BHARATFIN": "approve"}, decided_by="owner@test", deps=d)
+    assert done.status == "done"
+    with session_scope() as s:
+        run = s.get(Run, out.run_id)
+        assert run.brief_md and "email not sent (broken)" in run.error
+    assert count(AlertLog) == 0  # the next run can still send them
