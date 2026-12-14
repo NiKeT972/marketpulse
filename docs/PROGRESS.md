@@ -31,7 +31,7 @@
 | 0 | waiting on owner | | checklist given |
 | 1 | exit check passed, awaiting review | `phase 1: ...` | rebuilt from the design; the 14 v0.1 tests don't exist |
 | 4 | exit check passed, awaiting review | `phase 4: ...` | models swapped to gpt-oss/Qwen/Gemini 3.5 (owner approved) |
-| 5 | code done; waiting on the owner's setup checklist | `phase 5: ...` | then: migrate Supabase, dispatch a run, verify pause/resume on Render |
+| 5 | deployed: Supabase + GitHub Actions + Render; live run paused on a high verdict | `phase 5: ...` | pending: approve over the Render API (owner login fix), 25 Dec dry run on GitHub |
 
 ## Phase 1: core fixes (3 Dec 2026)
 
@@ -589,7 +589,7 @@ After that: one more live run and `cli trace` for the exit check.
 - Groq free-tier limits were not re-checked in the console (no key here); the caps are settings.
 
 
-## Phase 5 — Cloud deploy (11 Dec 2026): code done, waiting on the owner's setup
+## Phase 5 — Cloud deploy (11–14 Dec 2026): deployed; resume-over-API step pending (owner credentials)
 
 **Built**
 - `.github/workflows/`: `run-pre-market.yml` (`7 2 * * 1-5`, 07:37 IST) and `run-post-close.yml`
@@ -629,11 +629,29 @@ After that: one more live run and `cli trace` for the exit check.
   /health and that /runs refuses no token, reads a run, and optionally sends the decision).
 - CI passed on GitHub for bb6ae07.
 
-**Still to do for the exit check** (needs the owner's setup): migrate Supabase, dispatch the
-post-close workflow, see it pause on a high verdict, resume it with POST /runs/{id}/decision on
-Render, and dispatch a dry run for a holiday date.
+**Cloud setup (14 Dec, done by the owner):** Supabase project `marketpulse` (ap-south-1, session
+pooler), 9 GitHub secrets plus API_BASE_URL, PR #1 merged into `main` and `main` made the default
+branch (so the crons run), Render blueprint `marketpulse` -> service `marketpulse-api`
+(https://marketpulse-api-liie.onrender.com, free, Singapore).
 
-**Branches:** the repo's default branch is `claude/magical-tesla-39xlvm` (Phase 0). Scheduled
-workflows only run from the default branch, so this work has to reach it. `main` has an owner
-commit (6 Dec, "Tidy docs and docstrings") that deletes docs/BUILD_SPEC.md, which CLAUDE.md
-still points to; waiting on the owner.
+**Exit-check evidence so far**
+- `setup-database` (manual): 18 tables migrated, watchlist seeded (15 + India VIX), backfill
+  `etl-2026-12-11-backfill-fbb44bb4` ok in 2m20s: 30,757 price bars since 2019.
+- Render: the first deploy waited on an empty database (/health reads `runs`) and went live as soon
+  as the migration ran. `/health` in the owner's browser: `{"status":"ok","version":"1.1.0","mode":"live",…}`.
+- `run-post-close` #1 (date 2026-12-11): etl ok (all 12 DQ checks passed, 427 news inserted,
+  forecasts refit: champions lgbm_har ×3, gjr ×5, garch11 ×3, ewma ×3, hist22 ×1), but `agents`
+  failed twice (plus the 10-minute retry) in 5 s with no LLM calls: the database password contains a
+  `?`, which SQLAlchemy accepts but libpq (the LangGraph checkpointer) reads as the start of query
+  parameters. Fixed in `Settings.psycopg_url` (re-rendered with the password percent-encoded; test
+  with `? # /`), and the keep-alive ping now connects through SQLAlchemy instead of psql. PR #2.
+- `run-post-close` #2 (date 2026-12-11), run `2026-12-11-post_close-2be538a4`: **paused** on one
+  high verdict (NTPC). 1 high / 4 medium / 10 low. 23 LLM calls, 0 failed, no fallbacks:
+  gpt-oss-20b 17 calls, 23,129 tokens (cap 30K); gpt-oss-120b 6 calls, 5,163 tokens (cap 15K).
+- `api-smoke` #1 (approve NTPC): `/health` on Render 200, then Supabase refused the password grant
+  (`invalid_credentials`). The login user exists and is confirmed, so the OWNER_EMAIL/OWNER_PASSWORD
+  secrets do not match it. The owner will reset the login and re-run; nothing in the code to change.
+
+**Still to do:** resume a paused run with POST /runs/{id}/decision on Render (after the credentials
+fix; the NTPC run expires at 20:00 IST, and today's 16:47 scheduled run gives a fresh one), and a
+dry run for 2026-12-25 on GitHub (passes locally). The owner chose to start Phase 6 in parallel.
