@@ -17,12 +17,17 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      # SQLAlchemy, not psql: it accepts a password with special characters as stored in the secret.
       - name: Ping the database
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
         run: |
           if [ -z "$DATABASE_URL" ]; then echo "::error::missing required secret DATABASE_URL"; exit 2; fi
-          psql "${DATABASE_URL/+psycopg/}" -tAc "select 1"
+          pip install --quiet "sqlalchemy>=2" "psycopg[binary]>=3.2"
+          python -c 'import os, sqlalchemy as sa; e = sa.create_engine(os.environ["DATABASE_URL"]); print(e.connect().execute(sa.text("select 1")).scalar())'
       - name: Keep-alive commit
         run: |
           date -u +"%Y-%m-%dT%H:%M:%SZ" > .github/keepalive

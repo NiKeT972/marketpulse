@@ -10,6 +10,7 @@ from typing import Literal
 
 from pydantic import SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
+from sqlalchemy.engine import make_url
 
 DEFAULT_DB_URL = "postgresql+psycopg://marketpulse:marketpulse@localhost:5432/marketpulse"
 
@@ -52,8 +53,13 @@ class Settings(BaseSettings):
 
     @property
     def psycopg_url(self) -> str:
-        """The database URL in the plain libpq form the LangGraph checkpointer expects."""
-        return self.database_url.replace("postgresql+psycopg://", "postgresql://", 1)
+        """The database URL in the plain libpq form the LangGraph checkpointer expects.
+
+        SQLAlchemy accepts a password with raw special characters (`?`, `#`, `/`), but libpq
+        does not, so the URL is re-rendered with the password percent-encoded.
+        """
+        url = make_url(self.database_url).set(drivername="postgresql")
+        return url.render_as_string(hide_password=False)
 
 
 @lru_cache
