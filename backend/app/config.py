@@ -31,8 +31,24 @@ class Settings(BaseSettings):
     resend_api_key: SecretStr | None = None
     owner_email: str | None = None
 
+    # Phase 5: API auth and the expiry job. SUPABASE_URL gives the JWKS endpoint for the new
+    # asymmetric signing keys; SUPABASE_JWT_SECRET (legacy HS256) is accepted too while it exists.
+    supabase_url: str | None = None
+    supabase_jwt_secret: SecretStr | None = None
+    internal_cron_secret: SecretStr | None = None
+
+    langsmith_tracing: bool = True  # traces go to LangSmith only when a key is set as well
+
     approval_threshold: Literal["medium", "high"] = "high"
     max_concurrency: int = 2
+
+    # LLM budget per run (DESIGN §9.1): analyst model under 30K tokens, critic model under 15K;
+    # overflow models capped. The original 8B/70B Llama models were retired on Groq (11 Dec 2026).
+    budget_analyst_tokens: int = 30_000  # 25K was 97% used on a full day (11 Dec)
+    budget_critic_tokens: int = 15_000
+    budget_overflow_tokens: int = 30_000
+    critic_llm_max_tickers: int = 6
+    use_llm: bool = True  # False forces the rules path (tests, offline runs)
 
     @property
     def psycopg_url(self) -> str:

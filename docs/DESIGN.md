@@ -13,7 +13,7 @@ MarketPulse is feasible on free tiers, but only after 20 faults in v0.1 are fixe
 - **Watchlist fix.** TATAMOTORS no longer exists. Since 24 Oct 2025 the old company trades as TMPV, and the commercial-vehicle arm has been listed as TMCV since 12 Nov 2025 ([source](https://hdfcsky.com/news/tata-motors-demerger-tata-motors-passenger-vehicles-begins-trading-under-new-symbol-tmpv)). The default list now uses TMPV.
 - **New dates (section 13).** Build runs 4–19 Dec, the soak starts 15 Dec, and the event study lands after the 24–29 Dec trek. The open questions in section 14 now have defaults.
 
-Groq's free limits are unchanged: 500K tokens/day on the 8B model and 100K/day on the 70B ([source](https://www.grizzlypeaksoftware.com/articles/p/groq-api-free-tier-limits-in-2026-what-you-actually-get-uwysd6mb)). The LLM budget in 9.1 still holds.
+**Model change (11 Dec 2026).** Groq retired the Llama chat models this design was built on (llama-3.1-8b-instant, llama-3.3-70b-versatile, Llama 4 Scout) and Gemini 2.5 Flash-Lite is closed to new keys. The owner approved the replacements: `openai/gpt-oss-20b` for the analysts, `openai/gpt-oss-120b` for the critic and chat, `qwen/qwen3.8-27b` and `gemini-3.5-flash-lite` as overflow. Section 9.1 now uses the limits and token counts measured on the 11 Dec live run.
 
 **What it is.** A multi-agent LangGraph workflow that watches a small list of NSE stocks twice each trading day. Three specialist agents (news, quant, filings) analyse each stock in parallel. A critic checks their work and can send it back, a human approves before high-severity alerts are emailed, and a reporter writes the brief.
 
@@ -59,13 +59,13 @@ The dashed line is the only loop and runs at most once; the approval pause happe
 | --- | --- | --- | --- | --- |
 | load\_data | run\_type, session\_date, tickers | one bundle per ticker: metrics, new news, new filings, stale flag | No | — |
 | supervisor | bundles, critic requests | task list (ticker × agent), skipping agents with no input | No | — |
-| news analyst | new headlines for one ticker, with source tier | signal, impact, confidence, summary, cited item IDs | Yes | llama-3.1-8b-instant |
-| filings analyst | new NSE announcements for one ticker | event\_type, signal, impact, confidence, cited IDs | Yes | llama-3.1-8b-instant |
+| news analyst | new headlines for one ticker, with source tier | signal, impact, confidence, summary, cited item IDs | Yes | openai/gpt-oss-20b |
+| filings analyst | new NSE announcements for one ticker | event\_type, signal, impact, confidence, cited IDs | Yes | openai/gpt-oss-20b |
 | quant analyst | price/volume metrics | signal, impact from the champion volatility forecast (4B) + a templated sentence | No (changed from v0.1) | — |
-| critic | latest findings + metrics for one ticker | severity, direction, confidence, headline, rationale, revision requests | Only when any finding is medium+ or findings conflict | llama-3.3-70b-versatile |
+| critic | latest findings + metrics for one ticker | severity, direction, confidence, headline, rationale, revision requests | Only when any finding is medium+ or findings conflict | openai/gpt-oss-120b |
 | approval gate | verdicts at or above the approval threshold | approve / reject / expired per ticker | No (human) | — |
 | reporter | final verdicts | brief (markdown + HTML email), DB rows, email send | No | — |
-| chat agent (separate graph) | a question + retrieved stored items | answer with citations | Yes | llama-3.3-70b-versatile |
+| chat agent (separate graph) | a question + retrieved stored items | answer with citations | Yes | openai/gpt-oss-120b |
 
 **Workflow state** (one LangGraph thread per run, `thread_id = run_id`): run\_id, run\_type, session\_date, tickers, bundles, tasks, findings (append-only list, one entry per attempt), revision\_round, verdicts, approvals, report, trace, token\_usage.
 
@@ -276,9 +276,9 @@ The key decision is to split "runs" from "serving": scheduled runs execute as Gi
 | Concern | Choice | Why | Rejected |
 | --- | --- | --- | --- |
 | Orchestration | LangGraph 1.x + LangChain core | parallel `Send`, conditional loops, `interrupt()` approvals, checkpoints | CrewAI (less control over state and resume) |
-| Analyst LLM | Groq `llama-3.1-8b-instant` | free tier allows 14,400 requests and 500K tokens a day | 70B for everything (exceeds daily token cap) |
-| Critic + chat LLM | Groq `llama-3.3-70b-versatile` | better judgement, used only where needed | — |
-| LLM fallback | Gemini `gemini-2.5-flash-lite`, then rules | a second free provider if Groq rate-limits | OpenAI (paid) |
+| Analyst LLM | Groq `openai/gpt-oss-20b` (reasoning effort low) | small, fast, JSON mode; on the free tier | the large model for everything (daily cap); retired Llama 3.1 8B |
+| Critic + chat LLM | Groq `openai/gpt-oss-120b` (reasoning effort low) | better judgement, used only where needed | retired Llama 3.3 70B |
+| LLM fallback | Groq `qwen/qwen3.8-27b`, then Gemini `gemini-3.5-flash-lite`, then rules | a second model and a second free provider if Groq rate-limits | OpenAI (paid) |
 | Scheduled runs | GitHub Actions cron | free, runs `python -m app.cli run`, logs kept, failure emails built in | APScheduler inside a free web service (it sleeps); Render cron (needs paid instance) |
 | API | FastAPI on Render free web service | Python, same code as the runs; a cold start of about a minute is acceptable for a personal dashboard | Vercel Python functions (timeouts unverified) |
 | Dashboard | Next.js on Vercel | matches the existing portfolio setup; Vercel + Supabase auth are free | Streamlit (looks less like a product) |
@@ -299,30 +299,32 @@ Feasible at ₹0 a month for up to 15 tickers. LLM limits are the tightest part,
 
 ### 9.1 LLM budget (15 tickers, 2 runs a day)
 
-Groq free-tier limits ([source](https://grizzlypeaksoftware.com/articles/p/groq-api-free-tier-limits-in-2026-what-you-actually-get-uwysd6mb), March 2026; re-check in the Groq console before building):
+Groq free-tier limits for this key, read from the rate-limit response headers on 11 Dec 2026. The headers give per-minute tokens and requests per day; daily token caps are not in the headers, so check them in the Groq console (Settings → Limits).
 
-| Model | Requests/min | Requests/day | Tokens/min | Tokens/day |
-| --- | --- | --- | --- | --- |
-| llama-3.1-8b-instant | 30 | 14,400 | 6,000 | 500,000 |
-| llama-3.3-70b-versatile | 30 | 1,000 | 12,000 | 100,000 |
-| llama-4-scout-17b-16e-instruct | 30 | 1,000 | 30,000 | 500,000 |
-
-Estimated use, assuming about 1.3K tokens per news call, 1.0K per filings call, 2.5K per critic review and 3K per chat question:
-
-| Use | Calls/day | Tokens/day | Share of daily cap |
+| Model | Role | Requests/day | Tokens/min |
 | --- | --- | --- | --- |
-| News + filings analysts (8B) | about 36 | about 44K | 9% of 500K |
-| Critic (70B), at most 6 tickers per run | up to 12 | up to 30K | 30% of 100K |
-| Chat (70B), capped at 15 questions/day | up to 15 | up to 45K | 45% of 100K |
-| **70B total** | **up to 27** | **up to 75K** | **75% of 100K** |
+| openai/gpt-oss-20b | analysts | 1,000 | 8,000 |
+| openai/gpt-oss-120b | critic, chat | 1,000 | 8,000 |
+| qwen/qwen3.8-27b | overflow | 1,000 | 8,000 |
 
-**Verdict: feasible, with three guards.**
+Measured on the 11 Dec live post-close run with a full day's news (15 news + 8 filings calls, 6 critic reviews): about 1,060 tokens per analyst call (gpt-oss spends 50–150 output tokens on hidden reasoning) and about 870 per critic review.
 
-1. The 8B model's 6,000 tokens per minute means a run's 22K analyst tokens take about 4 minutes. That's fine for a batch job, but calls must go through a token-aware limiter (concurrency 2, read Groq's rate-limit headers, back off on 429).
+| Use | Calls/run | Tokens/run | Per-run cap | Calls/day (2 runs) |
+| --- | --- | --- | --- | --- |
+| News + filings analysts (gpt-oss-20b) | about 23 | about 25K | 30K | about 46 |
+| Critic (gpt-oss-120b), at most 6 tickers | up to 6 | about 5K | 15K | up to 12 |
+| Chat (gpt-oss-120b), capped at 15 questions/day | — | — | — | up to 15 |
+
+Requests stay far below the 1,000 a day per model.
+
+**Verdict: feasible, with four guards.**
+
+1. 8,000 tokens per minute means a run's 25K analyst tokens take about 3–4 minutes. Calls go through a token-aware limiter (concurrency 2, read Groq's rate-limit headers, back off on 429).
 2. The critic LLM reviews at most 6 tickers per run, highest rule-based severity first; the rest use the rules critic.
-3. Overflow order when a cap is hit: 70B → llama-4-scout → Gemini Flash-Lite → rules. The brief shows which model produced each verdict.
+3. Overflow order when a cap is hit: gpt-oss → qwen3.8-27b → Gemini 3.5 Flash-Lite → rules. The brief shows which model produced each verdict.
+4. Per-run caps are booked before each call (not charged after), so two calls in flight cannot overshoot the cap together.
 
-The all-70B design in v0.1 would have needed about 130K tokens a day at 10 tickers, more than the 100K cap.
+The all-70B design in v0.1 would have needed about 130K tokens a day at 10 tickers, more than the then 100K daily cap on the large model.
 
 ### 9.2 Hosting and storage
 
@@ -361,7 +363,7 @@ This is a design boundary, not legal advice; get a professional opinion before a
 | F2 | No exchange-holiday calendar | Every NSE holiday looks like a data outage and fails loudly | Critical | NSE calendar check; exit as `skipped_holiday` (s6) |
 | F3 | APScheduler inside the web process | Free hosts sleep, so scheduled runs never fire | Critical | GitHub Actions cron (s8) |
 | F4 | SQLite database and SQLite checkpoints | Lost when an ephemeral runner exits; a paused run can't be resumed | Critical | Supabase Postgres + Postgres checkpointer (s5, s8) |
-| F5 | Every agent on llama-3.3-70b | About 130K tokens/day at 10 tickers, above Groq's 100K cap | Critical | 8B analysts, deterministic quant, critic LLM capped at 6 tickers (s9.1) |
+| F5 | Every agent on llama-3.3-70b | About 130K tokens/day at 10 tickers, above Groq's 100K cap | Critical | small-model analysts (now gpt-oss-20b), deterministic quant, critic LLM capped at 6 tickers (s9.1) |
 | F6 | Unthrottled parallel fan-out | 12+ simultaneous calls burst the 6K–12K tokens/min limits → 429s → silent rule fallbacks | Critical | Concurrency 2, header-aware limiter, backoff (s3, s9.1) |
 | F7 | 5-minute misfire grace | GitHub schedule delays of 15–30 min would drop most runs | High | Deadline-based validity windows (s6) |
 | F8 | 3-day news window, no novelty tracking | The same story is re-analysed and re-alerted every run | High | `first_seen_run` + alert fingerprint dedup (s4, s5) |
@@ -399,7 +401,7 @@ Three quality evaluations, each against a rules baseline, plus an operations che
 
 **Getting data quickly.** Live collection gives roughly 30 to 60 new headlines a day across 15 tickers, so 150 labels take about a week. The news set can start from day 1 of live ingestion; the event study needs at least 10 trading days of runs before it means anything.
 
-**Reported on the Metrics page and in the README:** confusion matrices per analyst; the rules vs 8B vs 70B comparison; how often the critic's revisions changed the final verdict and whether that matched the label; tokens and latency per run.
+**Reported on the Metrics page and in the README:** confusion matrices per analyst; the rules vs gpt-oss-20b vs gpt-oss-120b comparison; how often the critic's revisions changed the final verdict and whether that matched the label; tokens and latency per run.
 
 ## 12. Security, reliability and compliance
 
@@ -453,7 +455,7 @@ Every decision below is settled for v1 unless an open question reopens it.
 | Quant analysis | Deterministic code, no LLM | LLMs shouldn't compute numbers; it also saves tokens |
 | Runs vs serving | GitHub Actions for runs, Render for the API | Free web hosts sleep; cron must not depend on them |
 | Storage | Supabase Postgres for data, vectors and checkpoints | One free service survives every host |
-| Models | 8B analysts, 70B critic and chat, Scout and Gemini as overflow | Fits Groq's free daily caps with headroom |
+| Models | gpt-oss-20b analysts, gpt-oss-120b critic and chat, Qwen and Gemini as overflow | Fits Groq's free limits with headroom (changed from Llama, 11 Dec) |
 | Revisions | At most 1 round | Enough to show self-correction; bounded cost |
 | Approval | Publishing gate with expiry | Gives the human step a real job |
 | Output boundary | Events and evidence only, no recommendations | SEBI registration rules |
@@ -464,7 +466,7 @@ Every decision below is settled for v1 unless an open question reopens it.
 - [ ] **Watchlist (default set, confirm or swap).** ADANIENT, HDFCBANK, TMPV, ETERNAL, RELIANCE, TCS, INFY, ICICIBANK, SBIN, BHARTIARTL, ITC, LT, SUNPHARMA, MARUTI, NTPC. That's 15 stocks across 9 sectors.
 - [ ] **Brief readers in v1.** Default: you only. No Resend domain is needed; readers can be added after launch.
 - [ ] **Repo visibility.** Default: public `NiKeT972/marketpulse`, for the portfolio and unlimited Actions minutes. Check no secrets are in history before the first push.
-- [ ] **Critic model.** 70B vs Llama 4 Scout, decided from the 30-item dev set on 17 Dec.
+- [ ] **Critic model.** gpt-oss-120b vs qwen3.8-27b, decided from the 30-item dev set on 17 Dec (Llama 4 Scout is retired).
 - [ ] **Target date.** Now 19 Dec (section 13). It was 17 Nov, which slipped with the PL-300 reschedule and end-sems.
 
 ## Sources

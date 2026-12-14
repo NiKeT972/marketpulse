@@ -1,8 +1,8 @@
 """Start, resume and expire runs.
 
 `start_run` checks the NSE calendar first (F2), works out the session the run analyses (F1),
-records a `runs` row, ingests (demo only in Phase 1; the ETL pipeline arrives in Phase 2) and
-invokes the graph with the Postgres checkpointer (F4). A run that hits the approval gate is left
+runs the ETL pipeline (Phase 2) so the graph reads only from the database, records a `runs` row
+whose start time is after the ETL (novelty, F8) and invokes the graph with the Postgres checkpointer (F4). A run that hits the approval gate is left
 `paused`; `resume_run` continues it from the checkpoint, refusing runs from another graph
 version (F20).
 """
@@ -13,20 +13,24 @@ import logging
 import uuid
 from contextlib import contextmanager
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import date, datetime, time
 from typing import Any, Iterator
 
 from langgraph.checkpoint.postgres import PostgresSaver
 from langgraph.types import Command
 
 from app.agents.graph import GRAPH_VERSION, Deps, build_graph
-from app.calendar import RunType, holiday_name, ist_date, session_date_for
+from app.calendar import (IST, RunType, approval_close, holiday_name, ist_date, schedule_check,
+                          session_date_for)
 from app.config import get_settings
 from app.db import repo
-from app.db.models import Run, VerdictRow
+from app.db.models import EtlRun, Run, VerdictRow
 from app.db.session import session_scope
-from app.demo import fixtures as demo
+from app.demo.fixtures import DemoExtractor
+from app.etl.extract.live import Extractor, LiveExtractor
+from app.etl.pipeline import EtlOutcome, run_etl
 from app.timeutil import utcnow
+from app.tracing import configure_tracing, flush_tracing
 
 log = logging.getLogger(__name__)
 
@@ -67,12 +71,30 @@ def checkpointer() -> Iterator[PostgresSaver]:
         yield saver
 
 
-def _config(run_id: str, run_type: str) -> dict[str, Any]:
+def _config(run_id: str, run_type: str, mode: str | None = None) -> dict[str, Any]:
+    """Graph config. The root LangSmith trace is named after the run so it can be found again."""
     return {
         "configurable": {"thread_id": run_id},
         "max_concurrency": get_settings().max_concurrency,
-        "metadata": {"graph_version": GRAPH_VERSION, "run_type": run_type},
+        "run_name": run_id,
+        "tags": [t for t in (run_type, mode) if t],
+        "metadata": {"graph_version": GRAPH_VERSION, "run_type": run_type, "run_id": run_id,
+                     "mode": mode},
     }
+
+
+def default_deps() -> Deps:
+    """Deps with the real model chains (Groq, Gemini) when keys are set; rules otherwise."""
+    from app.llm_clients import build_chains
+
+    settings = get_settings()
+    if not settings.use_llm:
+        return Deps(critic_llm_max_tickers=settings.critic_llm_max_tickers)
+    chains = build_chains(settings)
+    if not chains.analyst:
+        log.warning("no LLM keys set (GROQ_API_KEY / GEMINI_API_KEY): analysts and critic use rules")
+    return Deps(llm_chain=chains.analyst, critic_chain=chains.critic,
+                critic_llm_max_tickers=settings.critic_llm_max_tickers)
 
 
 def _finish(result: dict[str, Any], run_id: str, session_date: date | None) -> RunOutcome:
@@ -87,6 +109,33 @@ def _finish(result: dict[str, Any], run_id: str, session_date: date | None) -> R
     return RunOutcome(run_id, status, session_date, [], result.get("report"))
 
 
+def _has_price_etl(session_date: date, mode: str) -> bool:
+    from sqlalchemy import select
+    with session_scope() as s:
+        return s.scalar(select(EtlRun.etl_run_id).where(
+            EtlRun.session_date == session_date, EtlRun.mode == mode,
+            EtlRun.run_type.in_(("post_close", "backfill")),
+            EtlRun.status.in_(("ok", "partial"))).limit(1)) is not None
+
+
+def ensure_etl(
+    run_type: RunType, session_date: date, mode: str, *, run_id: str | None = None,
+    extractor: Extractor | None = None, now: datetime | None = None,
+) -> list[EtlOutcome]:
+    """Load what a run for `session_date` needs. A post-close run always refreshes the session;
+    a pre-market run first makes sure the session's prices were loaded, then fetches overnight
+    news and filings."""
+    x = extractor or (DemoExtractor(session_date) if mode == "demo" else LiveExtractor())
+    out: list[EtlOutcome] = []
+    if run_type == "post_close" or not _has_price_etl(session_date, mode):
+        out.append(run_etl("post_close", session_date, mode=mode, extractor=x, now=now,
+                           run_id=run_id))
+    if run_type == "pre_market":
+        out.append(run_etl("pre_market", session_date, mode=mode, extractor=x, now=now,
+                           run_id=run_id))
+    return out
+
+
 def start_run(
     run_type: RunType,
     *,
@@ -95,40 +144,73 @@ def start_run(
     now: datetime | None = None,
     trigger: str = "cli",
     deps: Deps | None = None,
+    extractor: Extractor | None = None,
+    skip_etl: bool = False,
+    scheduled: bool = False,
 ) -> RunOutcome:
-    """Run the pipeline for `run_type`. `today` overrides the IST calendar date (tests, backfills)."""
+    """Run the pipeline for `run_type`. `today` overrides the IST calendar date (tests, backfills).
+
+    `skip_etl` analyses whatever is already in the database (e.g. after `etl run`).
+    `scheduled` (GitHub Actions cron) enforces the start deadline: a late run records
+    `missed_late` and analyses nothing (DESIGN §6 rule 2). Manual runs and `today` overrides skip it.
+    """
     settings = get_settings()
     mode = mode or settings.mode
-    now = now or utcnow()
-    today = today or ist_date(now)
-    run_id = f"{today.isoformat()}-{run_type}-{uuid.uuid4().hex[:8]}"
+    started = now or utcnow()
+    run_id = f"{(today or ist_date(started)).isoformat()}-{run_type}-{uuid.uuid4().hex[:8]}"
+    action, why = schedule_check(run_type, started, scheduled=scheduled, today_ist=today)
+    today = today or ist_date(started)
     session_date = session_date_for(run_type, today)
+    if scheduled:
+        trigger = "schedule"
 
+    if action == "missed_late":
+        with session_scope() as s:
+            repo.create_run(s, run_id=run_id, run_type=run_type, session_date=session_date,
+                            trigger=trigger, mode=mode, status="missed_late", started_at=utcnow(),
+                            finished_at=utcnow(), graph_version=GRAPH_VERSION, error=why)
+        log.warning("missed_late: %s", why)
+        return RunOutcome(run_id, "missed_late", session_date, [], detail=why)
+
+    if session_date is None:  # holiday check before anything is fetched (F2)
+        reason = holiday_name(today)
+        with session_scope() as s:
+            repo.create_run(s, run_id=run_id, run_type=run_type, session_date=None,
+                            trigger=trigger, mode=mode, status="skipped_holiday",
+                            started_at=utcnow(), finished_at=utcnow(), graph_version=GRAPH_VERSION,
+                            error=f"{today.isoformat()} is not an NSE trading day ({reason})")
+        log.info("skipped: %s is not a trading day (%s)", today, reason)
+        return RunOutcome(run_id, "skipped_holiday", None, [], detail=reason)
+
+    etl_error = None
+    if not skip_etl:
+        # Demo history may be dated after the real clock; checks must not see it as "future".
+        etl_now = now or utcnow()
+        if mode == "demo":
+            etl_now = max(etl_now, datetime.combine(today, time(23, 59), tzinfo=IST))
+        try:
+            outcomes = ensure_etl(run_type, session_date, mode, run_id=run_id,
+                                  extractor=extractor, now=etl_now)
+            log.info("etl: %s", [(o.etl_run_id, o.status) for o in outcomes])
+        except Exception as exc:  # noqa: BLE001 - analyse what the database already holds
+            log.exception("etl failed before run %s", run_id)
+            etl_error = f"ETL failed: {type(exc).__name__}: {exc}"
+
+    # The run starts after its ETL, so items first seen by that ETL count as new (F8).
     with session_scope() as s:
         repo.create_run(s, run_id=run_id, run_type=run_type, session_date=session_date,
-                        trigger=trigger, mode=mode, status="running", started_at=now,
-                        graph_version=GRAPH_VERSION)
-        if session_date is None:
-            reason = holiday_name(today)
-            repo.update_run(s, run_id, status="skipped_holiday", finished_at=utcnow(),
-                            error=f"{today.isoformat()} is not an NSE trading day ({reason})")
-            log.info("skipped: %s is not a trading day (%s)", today, reason)
-            return RunOutcome(run_id, "skipped_holiday", None, [], detail=reason)
+                        trigger=trigger, mode=mode, status="running", started_at=utcnow(),
+                        graph_version=GRAPH_VERSION, error=etl_error)
 
     try:
         with session_scope() as s:
-            if mode == "demo":
-                counts = demo.ingest(s, run_id, session_date)
-            else:
-                raise RunError("live ingestion arrives with the ETL pipeline in Phase 2; "
-                               "use --demo for now")
             tickers = [w.symbol for w in repo.active_tickers(s, demo=(mode == "demo"))]
-        log.info("ingested %s", counts)
         state = {"run_id": run_id, "run_type": run_type, "session_date": session_date.isoformat(),
                  "mode": mode, "tickers": tickers}
+        configure_tracing(settings)
         with checkpointer() as cp:
-            result = build_graph(cp).invoke(state, _config(run_id, run_type),
-                                            context=deps or Deps())
+            result = build_graph(cp).invoke(state, _config(run_id, run_type, mode),
+                                            context=deps or default_deps())
         return _finish(result, run_id, session_date)
     except Exception as exc:
         log.exception("run %s failed", run_id)
@@ -136,6 +218,8 @@ def start_run(
             repo.update_run(s, run_id, status="failed", finished_at=utcnow(),
                             error=f"{type(exc).__name__}: {exc}")
         raise
+    finally:
+        flush_tracing()
 
 
 def resume_run(
@@ -154,14 +238,18 @@ def resume_run(
         old_version = run.graph_version
         if old_version != GRAPH_VERSION:
             _expire_without_resume(s, run, f"graph version changed ({old_version} -> {GRAPH_VERSION})")
-        run_type, session_date = run.run_type, run.session_date
+        run_type, session_date, mode = run.run_type, run.session_date, run.mode
     if old_version != GRAPH_VERSION:  # raised after the session committed the expiry
         raise VersionMismatch(f"run {run_id} was paused by graph {old_version}; "
                               f"current is {GRAPH_VERSION}. Marked expired.")
-    with checkpointer() as cp:
-        result = build_graph(cp).invoke(
-            Command(resume={"decisions": decisions, "decided_by": decided_by}),
-            _config(run_id, run_type), context=deps or Deps())
+    configure_tracing()
+    try:
+        with checkpointer() as cp:
+            result = build_graph(cp).invoke(
+                Command(resume={"decisions": decisions, "decided_by": decided_by}),
+                _config(run_id, run_type, mode), context=deps or Deps())
+    finally:
+        flush_tracing()
     return _finish(result, run_id, session_date)
 
 
@@ -177,3 +265,26 @@ def _expire_without_resume(s: Any, run: Run, reason: str) -> None:
     for v in s.query(VerdictRow).filter_by(run_id=run.run_id, approval="pending"):
         v.approval, v.decided_by, v.decided_at = "expired", "system", now
     run.status, run.finished_at, run.error = "expired", now, reason
+
+
+def expire_overdue(now: datetime | None = None) -> list[RunOutcome]:
+    """Expire every paused run whose approval window has closed (DESIGN §6 rule 5).
+
+    The window closes at 09:10 IST (pre-market) or 20:00 IST (post-close) on the IST date the run
+    started. One failing run never stops the others."""
+    from sqlalchemy import select
+
+    now = now or utcnow()
+    with session_scope() as s:
+        paused = [(r.run_id, r.run_type, r.started_at)
+                  for r in s.scalars(select(Run).where(Run.status == "paused"))]
+    out: list[RunOutcome] = []
+    for run_id, run_type, started_at in paused:
+        if now < approval_close(run_type, ist_date(started_at)):
+            continue
+        try:
+            out.append(expire_run(run_id))
+        except Exception as exc:  # noqa: BLE001
+            log.exception("could not expire %s", run_id)
+            out.append(RunOutcome(run_id, "error", None, [], detail=f"{type(exc).__name__}: {exc}"))
+    return out

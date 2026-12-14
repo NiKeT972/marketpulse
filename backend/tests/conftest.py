@@ -14,13 +14,19 @@ TEST_DB = os.environ.get(
 os.environ["DATABASE_URL"] = TEST_DB
 os.environ["MODE"] = "demo"
 os.environ.pop("OWNER_EMAIL", None)
+os.environ["USE_LLM"] = "false"  # tests never call a real model
+os.environ["LANGSMITH_TRACING"] = "false"
+for _k in ("GROQ_API_KEY", "GEMINI_API_KEY", "LANGSMITH_API_KEY"):
+    os.environ.pop(_k, None)
 
 from app.config import get_settings  # noqa: E402
 
 get_settings.cache_clear()
 
 DOMAIN_TABLES = ["alert_log", "verdicts", "findings", "news_items", "filings", "price_bars",
-                 "labels", "app_users", "runs", "watchlist"]
+                 "labels", "app_users", "runs", "watchlist", "dq_results", "quarantine",
+                 "raw_payloads", "features_daily", "etl_runs", "vol_forecasts",
+                 "backtest_results"]
 CHECKPOINT_TABLES = ["checkpoint_writes", "checkpoint_blobs", "checkpoints"]
 
 

@@ -1,0 +1,29 @@
+# post_close run: 16:47 IST, deadline 18:30 IST; the ETL includes the forecast (DESIGN §6). Odd minutes on purpose: GitHub delays top-of-hour crons.
+name: run-post-close
+
+on:
+  schedule:
+    - cron: "17 11 * * 1-5"
+  workflow_dispatch:
+    inputs:
+      date:
+        description: "Treat this IST date as today (YYYY-MM-DD); empty = today"
+        required: false
+        default: ""
+      dry_run:
+        description: "Only print run / skipped_holiday / missed_late"
+        type: boolean
+        default: false
+
+concurrency:
+  group: run-post-close
+  cancel-in-progress: false
+
+jobs:
+  pipeline:
+    uses: ./.github/workflows/_pipeline.yml
+    with:
+      run_type: post_close
+      date: ${{ inputs.date || '' }}
+      dry_run: ${{ inputs.dry_run || false }}
+    secrets: inherit

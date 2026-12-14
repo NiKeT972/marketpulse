@@ -1,0 +1,42 @@
+# One-off (manual): bring the Supabase database to the latest migration, seed the watchlist,
+# load price history since 2019 with DQ checks, and run the volatility backtest so forecasts
+# have champions. Safe to re-run: every step is idempotent.
+name: setup-database
+
+on:
+  workflow_dispatch:
+    inputs:
+      backfill:
+        description: "Also load price history and run the backtest (about 5 minutes)"
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+env:
+  MODE: live
+  PYTHONUNBUFFERED: "1"
+  DATABASE_URL: ${{ secrets.DATABASE_URL }}
+
+jobs:
+  setup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: backend/pyproject.toml
+      - run: pip install -e .
+      - run: python -m app.cli db upgrade
+      - run: python -m app.cli seed watchlist
+      - if: ${{ inputs.backfill }}
+        run: python -m app.cli etl backfill --since 2019-01-01
+      - if: ${{ inputs.backfill }}
+        run: python -m app.cli forecast backtest

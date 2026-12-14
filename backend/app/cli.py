@@ -1,12 +1,18 @@
 """Command line: `python -m app.cli <command>`.
 
-  run --type pre_market|post_close [--demo] [--date YYYY-MM-DD]
+  run --type pre_market|post_close [--demo] [--date YYYY-MM-DD] [--skip-etl] [--scheduled]
+      [--dry-run]
+  etl run --type pre_market|post_close [--demo] [--date YYYY-MM-DD]
+  etl backfill --since 2019-01-01 [--demo] [--date YYYY-MM-DD]
+  forecast backtest [--ticker T1,T2] [--oos 500]
   resume RUN_ID --approve T1,T2 --reject T3 [--by EMAIL]
   expire RUN_ID
+  expire-overdue
+  trace RUN_ID [--no-langsmith]
   db upgrade
   seed watchlist
 
-ETL and forecasting commands arrive in Phases 2 and 3.
+On GitHub Actions (CI=true) or Render a missing required secret stops the command (exit 2).
 """
 
 from __future__ import annotations
@@ -36,6 +42,128 @@ def _print_outcome(o) -> None:  # noqa: ANN001
         print(o.report)
 
 
+def _print_trace(run_id: str, langsmith: bool = True) -> int:
+    """Token totals and models per node from the database, plus the LangSmith trace summary."""
+    from app.tracing import langsmith_summary, run_summary
+
+    try:
+        r = run_summary(run_id)
+    except KeyError:
+        print(f"error: no run {run_id}", file=sys.stderr)
+        return 2
+    print(f"run {r['run_id']} ({r['mode']}, session {r['session_date']}): {r['status']}")
+    print(f"  tokens in {r['tokens_in']:,} / out {r['tokens_out']:,} / llm calls {r['llm_calls']}")
+    for model, m in sorted((r["usage"].get("per_model") or {}).items()):
+        print(f"  {model:45s} calls {m['calls']:3d}  failed {m['failed']:2d}  "
+              f"tokens {m['tokens_in'] + m['tokens_out']:7,d} (in {m['tokens_in']:,}, "
+              f"out {m['tokens_out']:,})")
+    for fb in r["usage"].get("fallbacks") or []:
+        print(f"  fallback: {fb['purpose']} on {fb['model']}: {fb['error']}")
+    print("  method:model per node:")
+    for node, counts in sorted(r["by_node"].items()):
+        print(f"    {node:8s} " + ", ".join(f"{k} x{n}" for k, n in sorted(counts.items())))
+    for q in r["quant"][:20]:
+        print(f"  quant: {q}")
+    if langsmith:
+        try:
+            ls = langsmith_summary(run_id)
+        except Exception as exc:  # noqa: BLE001
+            print(f"  LangSmith: could not read the trace ({type(exc).__name__}: {exc})")
+            return 0
+        if ls is None:
+            print("  LangSmith: not configured (LANGSMITH_API_KEY unset)")
+        elif not ls["found"]:
+            print("  LangSmith: no trace named after this run yet (uploads can lag a minute)")
+        else:
+            for t in ls["traces"]:
+                print(f"  LangSmith trace {t['trace_id']} ({t['status']}): {t['url'] or ''}")
+                for model, m in sorted(t["per_model"].items()):
+                    print(f"    {model:43s} calls {m['calls']:3d}  errors {m['errors']:2d}  "
+                          f"tokens in {m['tokens_in']:,} / out {m['tokens_out']:,}")
+                for fb in t["fallbacks"]:
+                    print(f"    fallback: {fb}")
+    return 0
+
+
+def _etl(a: argparse.Namespace) -> int:
+    """`etl run` / `etl backfill`: load and check data, print the summary."""
+    import json
+
+    from app.calendar import IST, ist_date, previous_trading_day, session_date_for
+    from app.demo.fixtures import DemoExtractor
+    from app.etl.extract.live import LiveExtractor
+    from app.etl.pipeline import dq_summary, run_etl
+    from app.timeutil import utcnow
+
+    mode = "demo" if a.demo else get_settings().mode
+    today = a.date or ist_date(utcnow())
+    if a.action == "backfill":
+        # Up to the last session that has closed (today's only after 16:00 IST).
+        closed = a.date is not None or utcnow().astimezone(IST).hour >= 16
+        run_type = "backfill"
+        sd = today if (closed and session_date_for("post_close", today)) else previous_trading_day(today)
+    else:
+        run_type, sd = a.type, session_date_for(a.type, today) or today
+    x = DemoExtractor(sd) if mode == "demo" else LiveExtractor()
+    if run_type != "backfill" and session_date_for(run_type, today) is not None:
+        # Same loading as an in-process run: a pre-market ETL first loads the session's prices
+        # if the post-close ETL never did (e.g. it failed), then the overnight news and filings.
+        from app.runner import ensure_etl
+        outs = ensure_etl(run_type, sd, mode, extractor=x)
+    else:  # backfill, or a holiday (run_etl records skipped_holiday)
+        outs = [run_etl(run_type, sd, mode=mode, extractor=x,
+                        since=a.since if run_type == "backfill" else None)]
+    for o in outs:
+        print(f"etl {o.etl_run_id}: {o.status} (session {sd})")
+        print(json.dumps(o.counts, indent=2, default=str))
+        print("dq_results:", json.dumps(dq_summary(o.results)))
+        if o.blocked:
+            print("not analysed this session:", json.dumps(o.blocked))
+    return 0 if all(o.status != "failed" for o in outs) else 1
+
+
+def _forecast(a: argparse.Namespace) -> int:
+    """`forecast backtest`: rolling backtest per ticker, printed as a model x ticker table."""
+    import time
+
+    from app.db import repo
+    from app.db.session import session_scope
+    from app.etl.features import MIN_CLEAN_SESSIONS
+    from app.etl.pipeline import forecast_eligibility
+    from app.forecast import report, service
+
+    t0 = time.monotonic()
+    with session_scope() as s:
+        tickers = _split(a.ticker) or [w.symbol for w in repo.active_tickers(s, demo=False)]
+        elig = forecast_eligibility(s, tickers)
+    results: dict[str, tuple[str, dict]] = {}
+    for t in tickers:
+        if elig.get(t, 0) < MIN_CLEAN_SESSIONS:
+            print(f"{t}: skipped ({elig.get(t, 0)} clean sessions < {MIN_CLEAN_SESSIONS})")
+            continue
+        with session_scope() as s:
+            results[t] = service.run_backtest(s, t, oos=a.oos)
+        print(f"{t}: champion {results[t][0]}", flush=True)
+    md = report.markdown(results, a.oos, time.monotonic() - t0)
+    print()
+    print(md)
+    if a.out:
+        from pathlib import Path
+        Path(a.out).write_text(md)
+        print(f"written to {a.out}")
+    return 0
+
+
+def _dry_run(a: argparse.Namespace) -> int:
+    """Print what a run started now would do. Reads the calendar and clock only."""
+    from app.calendar import schedule_check
+    from app.timeutil import utcnow
+
+    action, why = schedule_check(a.type, utcnow(), scheduled=a.scheduled, today_ist=a.date)
+    print(f"dry run: {action} ({why})")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="app.cli", description="MarketPulse command line")
     p.add_argument("-v", "--verbose", action="store_true")
@@ -45,6 +173,18 @@ def main(argv: list[str] | None = None) -> int:
     r.add_argument("--type", required=True, choices=["pre_market", "post_close"])
     r.add_argument("--demo", action="store_true", help="fictional companies only")
     r.add_argument("--date", type=date.fromisoformat, help="treat this IST date as today")
+    r.add_argument("--skip-etl", action="store_true", help="analyse what the database holds")
+    r.add_argument("--scheduled", action="store_true",
+                   help="cron run: enforce the start deadline (late -> missed_late)")
+    r.add_argument("--dry-run", action="store_true",
+                   help="print what the run would do (run / skipped_holiday / missed_late), touch nothing")
+
+    e = sub.add_parser("etl", help="run the data pipeline without the agents")
+    e.add_argument("action", choices=["run", "backfill"])
+    e.add_argument("--type", choices=["pre_market", "post_close"], default="post_close")
+    e.add_argument("--since", type=date.fromisoformat, default=date(2019, 1, 1))
+    e.add_argument("--demo", action="store_true", help="fictional companies only")
+    e.add_argument("--date", type=date.fromisoformat, help="treat this IST date as today")
 
     rs = sub.add_parser("resume", help="approve or reject a paused run's alerts")
     rs.add_argument("run_id")
@@ -54,6 +194,11 @@ def main(argv: list[str] | None = None) -> int:
 
     ex = sub.add_parser("expire", help="expire a paused run's pending approvals")
     ex.add_argument("run_id")
+    sub.add_parser("expire-overdue", help="expire every paused run past its approval window")
+
+    tr = sub.add_parser("trace", help="token totals, models per node and the LangSmith trace")
+    tr.add_argument("run_id")
+    tr.add_argument("--no-langsmith", action="store_true", help="database summary only")
 
     db = sub.add_parser("db", help="database admin")
     db.add_argument("action", choices=["upgrade"])
@@ -61,9 +206,23 @@ def main(argv: list[str] | None = None) -> int:
     sd = sub.add_parser("seed", help="seed reference data")
     sd.add_argument("what", choices=["watchlist"])
 
+    fb = sub.add_parser("forecast", help="volatility forecasting")
+    fb.add_argument("action", choices=["backtest"])
+    fb.add_argument("--ticker", default="", help="comma-separated; default all eligible")
+    fb.add_argument("--oos", type=int, default=500, help="out-of-sample sessions")
+    fb.add_argument("--out", default=None, help="write the table to this markdown file")
+
     a = p.parse_args(argv)
     logging.basicConfig(level=logging.INFO if a.verbose else logging.WARNING,
                         format="%(levelname)s %(name)s: %(message)s")
+
+    if a.cmd == "run" and a.dry_run:
+        return _dry_run(a)
+    from app import secrets_check
+    purpose = a.cmd
+    if a.cmd == "run":
+        purpose = "run:demo" if (a.demo or get_settings().mode == "demo") else "run:live"
+    secrets_check.check(purpose)
 
     if a.cmd == "db":
         from alembic import command
@@ -84,12 +243,23 @@ def main(argv: list[str] | None = None) -> int:
         print("watchlist seeded (15 tickers)")
         return 0
 
+    if a.cmd == "etl":
+        return _etl(a)
+    if a.cmd == "trace":
+        return _print_trace(a.run_id, langsmith=not a.no_langsmith)
+    if a.cmd == "forecast":
+        return _forecast(a)
+
     from app import runner
 
     if a.cmd == "run":
         mode = "demo" if a.demo else get_settings().mode
-        o = runner.start_run(a.type, mode=mode, today=a.date)
+        o = runner.start_run(a.type, mode=mode, today=a.date, skip_etl=a.skip_etl,
+                             scheduled=a.scheduled)
         _print_outcome(o)
+        if o.status not in ("skipped_holiday", "missed_late"):
+            print()
+            _print_trace(o.run_id, langsmith=False)
         return 0
     if a.cmd == "resume":
         decisions = {t: "approve" for t in _split(a.approve)} | {t: "reject" for t in _split(a.reject)}
@@ -100,6 +270,12 @@ def main(argv: list[str] | None = None) -> int:
             return 2
         _print_outcome(o)
         return 0
+    if a.cmd == "expire-overdue":
+        outs = runner.expire_overdue()
+        for o in outs:
+            print(f"run {o.run_id}: {o.status}" + (f" ({o.detail})" if o.detail else ""))
+        print(f"{len(outs)} paused run(s) past their approval window")
+        return 1 if any(o.status == "error" for o in outs) else 0
     if a.cmd == "expire":
         try:
             o = runner.expire_run(a.run_id)

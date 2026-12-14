@@ -42,5 +42,12 @@ DEFAULT_WATCHLIST: list[dict[str, Any]] = [
 
 def live_watchlist_rows() -> list[dict[str, Any]]:
     """Watchlist rows ready for upsert, with yfinance `.NS` symbols."""
-    return [{**r, "yf_symbol": f"{r['symbol']}.NS", "active": True, "is_demo": False}
-            for r in DEFAULT_WATCHLIST]
+    return [{**r, "yf_symbol": f"{r['symbol']}.NS", "active": True, "is_demo": False,
+             "kind": "equity"} for r in DEFAULT_WATCHLIST]
+
+
+# Market series loaded alongside the watchlist but never analysed (kind="index").
+INDEX_ROWS: list[dict[str, Any]] = [
+    {"symbol": "INDIAVIX", "name": "India VIX", "yf_symbol": "^INDIAVIX", "aliases": [],
+     "must_match": [], "active": True, "is_demo": False, "kind": "index"},
+]

@@ -1,0 +1,38 @@
+# Expire pending approvals at the window close (DESIGN §6 rule 5): 09:12 and 20:02 IST,
+# just after the 09:10 / 20:00 deadlines. Calls the Render API, which may need a minute to wake.
+name: expire-approvals
+
+on:
+  schedule:
+    - cron: "42 3 * * 1-5"
+    - cron: "32 14 * * 1-5"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  expire:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check secrets
+        env:
+          API_BASE_URL: ${{ secrets.API_BASE_URL }}
+          INTERNAL_CRON_SECRET: ${{ secrets.INTERNAL_CRON_SECRET }}
+        run: |
+          missing=""
+          [ -n "$API_BASE_URL" ] || missing="$missing API_BASE_URL"
+          [ -n "$INTERNAL_CRON_SECRET" ] || missing="$missing INTERNAL_CRON_SECRET"
+          if [ -n "$missing" ]; then
+            echo "::error::missing required secret(s):$missing (Settings > Secrets and variables > Actions)"
+            exit 2
+          fi
+      - name: POST /internal/expire-approvals
+        env:
+          API_BASE_URL: ${{ secrets.API_BASE_URL }}
+          INTERNAL_CRON_SECRET: ${{ secrets.INTERNAL_CRON_SECRET }}
+        run: |
+          curl -fsS --retry 4 --retry-delay 20 --retry-all-errors --max-time 120 \
+            -X POST "${API_BASE_URL%/}/internal/expire-approvals" \
+            -H "X-Internal-Secret: $INTERNAL_CRON_SECRET"

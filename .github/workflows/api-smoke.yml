@@ -1,0 +1,82 @@
+# Manual check of the deployed API on Render, signed in as the owner through Supabase Auth.
+# With only run_id: reads /health and the run. With approve/reject: sends the decision, which
+# resumes the paused run from its Postgres checkpoint (the Phase 5 exit check).
+# The access token is masked in the logs and never stored.
+name: api-smoke
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: "Run to inspect (and decide on)"
+        required: false
+        default: ""
+      approve:
+        description: "Tickers to approve, comma-separated"
+        required: false
+        default: ""
+      reject:
+        description: "Tickers to reject, comma-separated"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      API_BASE_URL: ${{ secrets.API_BASE_URL }}
+      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+      SUPABASE_PUBLISHABLE_KEY: ${{ secrets.SUPABASE_PUBLISHABLE_KEY }}
+      OWNER_EMAIL: ${{ secrets.OWNER_EMAIL }}
+      OWNER_PASSWORD: ${{ secrets.OWNER_PASSWORD }}
+      RUN_ID: ${{ inputs.run_id }}
+      APPROVE: ${{ inputs.approve }}
+      REJECT: ${{ inputs.reject }}
+    steps:
+      - name: Check secrets
+        run: |
+          missing=""
+          for n in API_BASE_URL SUPABASE_URL SUPABASE_PUBLISHABLE_KEY OWNER_EMAIL OWNER_PASSWORD; do
+            [ -n "${!n}" ] || missing="$missing $n"
+          done
+          if [ -n "$missing" ]; then
+            echo "::error::missing required secret(s):$missing (Settings > Secrets and variables > Actions)"
+            exit 2
+          fi
+      - name: Health (wakes the free instance)
+        run: curl -fsS --retry 4 --retry-delay 20 --retry-all-errors --max-time 120 "${API_BASE_URL%/}/health"
+      - name: Sign in as the owner
+        run: |
+          body=$(jq -n --arg e "$OWNER_EMAIL" --arg p "$OWNER_PASSWORD" '{email: $e, password: $p}')
+          tok=$(curl -fsS -X POST "${SUPABASE_URL%/}/auth/v1/token?grant_type=password" \
+                  -H "apikey: $SUPABASE_PUBLISHABLE_KEY" -H "Content-Type: application/json" \
+                  -d "$body" | jq -r .access_token)
+          if [ -z "$tok" ] || [ "$tok" = "null" ]; then echo "::error::sign-in failed"; exit 1; fi
+          echo "::add-mask::$tok"
+          echo "TOKEN=$tok" >> "$GITHUB_ENV"
+      - name: Unauthenticated request is refused
+        run: |
+          code=$(curl -s -o /dev/null -w "%{http_code}" "${API_BASE_URL%/}/runs")
+          echo "GET /runs without a token -> $code"
+          [ "$code" = "401" ]
+      - name: Read the run
+        if: ${{ inputs.run_id != '' }}
+        run: |
+          curl -fsS -H "Authorization: Bearer $TOKEN" "${API_BASE_URL%/}/runs/$RUN_ID" \
+            | jq '{run_id, status, tokens_in, tokens_out, verdicts: [.verdicts[] | {ticker, severity, approval}]}'
+      - name: Send the decision (resumes the paused run)
+        if: ${{ inputs.run_id != '' && (inputs.approve != '' || inputs.reject != '') }}
+        run: |
+          body=$(jq -n --arg a "$APPROVE" --arg r "$REJECT" '
+            [($a | split(",")[] | select(length > 0) | {key: (ascii_upcase | gsub(" "; "")), value: "approve"}),
+             ($r | split(",")[] | select(length > 0) | {key: (ascii_upcase | gsub(" "; "")), value: "reject"})]
+            | {decisions: from_entries}')
+          echo "$body"
+          curl -fsS -X POST -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+            -d "$body" "${API_BASE_URL%/}/runs/$RUN_ID/decision" | jq .
+          curl -fsS -H "Authorization: Bearer $TOKEN" "${API_BASE_URL%/}/runs/$RUN_ID" \
+            | jq '{run_id, status, verdicts: [.verdicts[] | {ticker, severity, approval, decided_by}]}'
