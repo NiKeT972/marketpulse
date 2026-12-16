@@ -1,0 +1,18 @@
+{
+ "window_days": 3650,
+ "runs": {
+  "total": 3,
+  "by_status": {
+   "done": 2,
+   "paused": 1
+  },
+  "success_rate": 1.0
+ },
+ "tokens_per_run": null,
+ "llm_calls_per_run": null,
+ "backtest": {
+  "window_end": null,
+  "rows": []
+ },
+ "analyst_accuracy": null
+}

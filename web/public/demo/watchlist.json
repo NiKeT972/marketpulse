@@ -1,0 +1,61 @@
+[
+ {
+  "symbol": "ACMEINFRA",
+  "name": "Acme Infrastructure Ltd (fictional)",
+  "yf_symbol": null,
+  "aliases": [
+   "Acme Infrastructure",
+   "Acme Infra"
+  ],
+  "must_match": [
+   "Acme Infrastructure",
+   "Acme Infra"
+  ],
+  "active": true,
+  "is_demo": true,
+  "kind": "equity"
+ },
+ {
+  "symbol": "BHARATFIN",
+  "name": "Bharat Finance Ltd (fictional)",
+  "yf_symbol": null,
+  "aliases": [
+   "Bharat Finance"
+  ],
+  "must_match": [
+   "Bharat Finance"
+  ],
+  "active": true,
+  "is_demo": true,
+  "kind": "equity"
+ },
+ {
+  "symbol": "VAYUMOTORS",
+  "name": "Vayu Motors Ltd (fictional)",
+  "yf_symbol": null,
+  "aliases": [
+   "Vayu Motors",
+   "Vayu"
+  ],
+  "must_match": [
+   "Vayu Motors"
+  ],
+  "active": true,
+  "is_demo": true,
+  "kind": "equity"
+ },
+ {
+  "symbol": "ZENFOODS",
+  "name": "Zen Foods Ltd (fictional)",
+  "yf_symbol": null,
+  "aliases": [
+   "Zen Foods"
+  ],
+  "must_match": [
+   "Zen Foods"
+  ],
+  "active": true,
+  "is_demo": true,
+  "kind": "equity"
+ }
+]

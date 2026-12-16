@@ -1,0 +1,769 @@
+{
+ "etl_runs": [
+  {
+   "etl_run_id": "etl-2026-12-03-post_close-40a9ff27",
+   "run_id": "2026-12-03-post_close-1163f15b",
+   "run_type": "post_close",
+   "session_date": "2026-12-03",
+   "mode": "demo",
+   "started_at": "2026-12-14T06:27:31.162399+00:00",
+   "finished_at": "2026-12-14T06:27:31.412435+00:00",
+   "status": "ok",
+   "counts": {
+    "dq": {
+     "DQ-1": {
+      "failed": 0,
+      "passed": 4
+     },
+     "DQ-2": {
+      "failed": 0,
+      "passed": 8
+     },
+     "DQ-3": {
+      "failed": 0,
+      "passed": 4
+     },
+     "DQ-4": {
+      "failed": 0,
+      "passed": 4
+     },
+     "DQ-5": {
+      "failed": 0,
+      "passed": 4
+     },
+     "DQ-6": {
+      "failed": 0,
+      "passed": 4
+     },
+     "DQ-7": {
+      "failed": 0,
+      "passed": 4
+     },
+     "DQ-8": {
+      "failed": 0,
+      "passed": 4
+     },
+     "DQ-9": {
+      "failed": 0,
+      "passed": 4
+     },
+     "DQ-10": {
+      "failed": 0,
+      "passed": 6
+     },
+     "DQ-11": {
+      "failed": 0,
+      "passed": 1
+     },
+     "DQ-12": {
+      "failed": 0,
+      "passed": 4
+     }
+    },
+    "news": {
+     "in": 7,
+     "errors": 0,
+     "inserted": 6,
+     "quarantined": 0,
+     "dropped_irrelevant": 1
+    },
+    "prices": {
+     "in": 1040,
+     "updated": 4,
+     "inserted": 4,
+     "refilled": 0,
+     "quarantined": 0
+    },
+    "filings": {
+     "in": 2,
+     "matched": 2,
+     "inserted": 2,
+     "quarantined": 0
+    },
+    "tickers": 4,
+    "features": {
+     "updated": 4,
+     "ex_dates": {
+      "ZENFOODS": [
+       "2026-12-03"
+      ]
+     },
+     "inserted": 4,
+     "vix_days": 0
+    },
+    "forecast": {
+     "seconds": 0.0,
+     "tickers": {}
+    },
+    "raw_purged": 0,
+    "clean_sessions": {
+     "ZENFOODS": 21,
+     "ACMEINFRA": 22,
+     "BHARATFIN": 22,
+     "VAYUMOTORS": 22
+    },
+    "forecast_eligible": []
+   },
+   "error": null
+  },
+  {
+   "etl_run_id": "etl-2026-12-02-pre_market-b8c590ff",
+   "run_id": "2026-12-03-pre_market-7ca51a45",
+   "run_type": "pre_market",
+   "session_date": "2026-12-02",
+   "mode": "demo",
+   "started_at": "2026-12-14T06:27:30.929570+00:00",
+   "finished_at": "2026-12-14T06:27:30.968605+00:00",
+   "status": "ok",
+   "counts": {
+    "dq": {
+     "DQ-2": {
+      "failed": 0,
+      "passed": 4
+     },
+     "DQ-10": {
+      "failed": 0,
+      "passed": 6
+     },
+     "DQ-11": {
+      "failed": 0,
+      "passed": 1
+     },
+     "DQ-12": {
+      "failed": 0,
+      "passed": 4
+     }
+    },
+    "news": {
+     "in": 7,
+     "errors": 0,
+     "inserted": 0,
+     "quarantined": 0,
+     "dropped_irrelevant": 1
+    },
+    "filings": {
+     "in": 2,
+     "matched": 2,
+     "inserted": 0,
+     "quarantined": 0
+    },
+    "tickers": 4,
+    "raw_purged": 0
+   },
+   "error": null
+  },
+  {
+   "etl_run_id": "etl-2026-12-02-post_close-3e03fe19",
+   "run_id": "2026-12-02-post_close-5e67827a",
+   "run_type": "post_close",
+   "session_date": "2026-12-02",
+   "mode": "demo",
+   "started_at": "2026-12-14T06:27:29.798416+00:00",
+   "finished_at": "2026-12-14T06:27:30.125204+00:00",
+   "status": "ok",
+   "counts": {
+    "dq": {
+     "DQ-1": {
+      "failed": 0,
+      "passed": 4
+     },
+     "DQ-2": {
+      "failed": 0,
+      "passed": 8
+     },
+     "DQ-3": {
+      "failed": 0,
+      "passed": 4
+     },
+     "DQ-4": {
+      "failed": 0,
+      "passed": 4
+     },
+     "DQ-5": {
+      "failed": 0,
+      "passed": 4
+     },
+     "DQ-6": {
+      "failed": 0,
+      "passed": 4
+     },
+     "DQ-7": {
+      "failed": 0,
+      "passed": 4
+     },
+     "DQ-8": {
+      "failed": 0,
+      "passed": 4
+     },
+     "DQ-9": {
+      "failed": 0,
+      "passed": 4
+     },
+     "DQ-10": {
+      "failed": 0,
+      "passed": 6
+     },
+     "DQ-11": {
+      "failed": 0,
+      "passed": 1
+     },
+     "DQ-12": {
+      "failed": 0,
+      "passed": 4
+     }
+    },
+    "news": {
+     "in": 7,
+     "errors": 0,
+     "inserted": 6,
+     "quarantined": 0,
+     "dropped_irrelevant": 1
+    },
+    "prices": {
+     "in": 1040,
+     "updated": 0,
+     "inserted": 1040,
+     "refilled": 0,
+     "quarantined": 0
+    },
+    "filings": {
+     "in": 2,
+     "matched": 2,
+     "inserted": 2,
+     "quarantined": 0
+    },
+    "tickers": 4,
+    "features": {
+     "updated": 0,
+     "ex_dates": {
+      "ZENFOODS": [
+       "2026-12-02"
+      ]
+     },
+     "inserted": 84,
+     "vix_days": 0
+    },
+    "forecast": {
+     "seconds": 0.0,
+     "tickers": {}
+    },
+    "raw_purged": 0,
+    "clean_sessions": {
+     "ZENFOODS": 20,
+     "ACMEINFRA": 21,
+     "BHARATFIN": 21,
+     "VAYUMOTORS": 21
+    },
+    "forecast_eligible": []
+   },
+   "error": null
+  }
+ ],
+ "latest_dq": [
+  {
+   "etl_run_id": "etl-2026-12-03-post_close-40a9ff27",
+   "check_id": "DQ-1",
+   "ticker": "ACMEINFRA",
+   "level": "error",
+   "passed": true,
+   "detail": {
+    "expected": "2026-12-03"
+   }
+  },
+  {
+   "etl_run_id": "etl-2026-12-03-post_close-40a9ff27",
+   "check_id": "DQ-1",
+   "ticker": "BHARATFIN",
+   "level": "error",
+   "passed": true,
+   "detail": {
+    "expected": "2026-12-03"
+   }
+  },
+  {
+   "etl_run_id": "etl-2026-12-03-post_close-40a9ff27",
+   "check_id": "DQ-1",
+   "ticker": "VAYUMOTORS",
+   "level": "error",
+   "passed": true,
+   "detail": {
+    "expected": "2026-12-03"
+   }
+  },
+  {
+   "etl_run_id": "etl-2026-12-03-post_close-40a9ff27",
+   "check_id": "DQ-1",
+   "ticker": "ZENFOODS",
+   "level": "error",
+   "passed": true,
+   "detail": {
+    "expected": "2026-12-03"
+   }
+  },
+  {
+   "etl_run_id": "etl-2026-12-03-post_close-40a9ff27",
+   "check_id": "DQ-10",
+   "ticker": "ACMEINFRA",
+   "level": "error",
+   "passed": true,
+   "detail": {
+    "bad": 0,
+    "kept": 1,
+    "older_than_window": 0
+   }
+  },
+  {
+   "etl_run_id": "etl-2026-12-03-post_close-40a9ff27",
+   "check_id": "DQ-10",
+   "ticker": "BHARATFIN",
+   "level": "error",
+   "passed": true,
+   "detail": {
+    "bad": 0,
+    "kept": 3,
+    "older_than_window": 0
+   }
+  },
+  {
+   "etl_run_id": "etl-2026-12-03-post_close-40a9ff27",
+   "check_id": "DQ-10",
+   "ticker": "VAYUMOTORS",
+   "level": "error",
+   "passed": true,
+   "detail": {
+    "bad": 0,
+    "kept": 1,
+    "older_than_window": 0
+   }
+  },
+  {
+   "etl_run_id": "etl-2026-12-03-post_close-40a9ff27",
+   "check_id": "DQ-10",
+   "ticker": "ZENFOODS",
+   "level": "error",
+   "passed": true,
+   "detail": {
+    "bad": 0,
+    "kept": 1,
+    "older_than_window": 0
+   }
+  },
+  {
+   "etl_run_id": "etl-2026-12-03-post_close-40a9ff27",
+   "check_id": "DQ-11",
+   "ticker": "*",
+   "level": "warn",
+   "passed": true,
+   "detail": {
+    "total": 2,
+    "matched": 2,
+    "match_rate": 1.0,
+    "unmatched_near": []
+   }
+  },
+  {
+   "etl_run_id": "etl-2026-12-03-post_close-40a9ff27",
+   "check_id": "DQ-12",
+   "ticker": "ACMEINFRA",
+   "level": "warn",
+   "passed": true,
+   "detail": {
+    "today": 0,
+    "median_20d": 0.0
+   }
+  },
+  {
+   "etl_run_id": "etl-2026-12-03-post_close-40a9ff27",
+   "check_id": "DQ-12",
+   "ticker": "BHARATFIN",
+   "level": "warn",
+   "passed": true,
+   "detail": {
+    "today": 0,
+    "median_20d": 0.0
+   }
+  },
+  {
+   "etl_run_id": "etl-2026-12-03-post_close-40a9ff27",
+   "check_id": "DQ-12",
+   "ticker": "VAYUMOTORS",
+   "level": "warn",
+   "passed": true,
+   "detail": {
+    "today": 0,
+    "median_20d": 0.0
+   }
+  },
+  {
+   "etl_run_id": "etl-2026-12-03-post_close-40a9ff27",
+   "check_id": "DQ-12",
+   "ticker": "ZENFOODS",
+   "level": "warn",
+   "passed": true,
+   "detail": {
+    "today": 0,
+    "median_20d": 0.0
+   }
+  },
+  {
+   "etl_run_id": "etl-2026-12-03-post_close-40a9ff27",
+   "check_id": "DQ-2",
+   "ticker": "ACMEINFRA",
+   "level": "error",
+   "passed": true,
+   "detail": {
+    "table": "price_bars",
+    "duplicates": []
+   }
+  },
+  {
+   "etl_run_id": "etl-2026-12-03-post_close-40a9ff27",
+   "check_id": "DQ-2",
+   "ticker": "BHARATFIN",
+   "level": "error",
+   "passed": true,
+   "detail": {
+    "table": "price_bars",
+    "duplicates": []
+   }
+  },
+  {
+   "etl_run_id": "etl-2026-12-03-post_close-40a9ff27",
+   "check_id": "DQ-2",
+   "ticker": "VAYUMOTORS",
+   "level": "error",
+   "passed": true,
+   "detail": {
+    "table": "price_bars",
+    "duplicates": []
+   }
+  },
+  {
+   "etl_run_id": "etl-2026-12-03-post_close-40a9ff27",
+   "check_id": "DQ-2",
+   "ticker": "ZENFOODS",
+   "level": "error",
+   "passed": true,
+   "detail": {
+    "table": "price_bars",
+    "duplicates": []
+   }
+  },
+  {
+   "etl_run_id": "etl-2026-12-03-post_close-40a9ff27",
+   "check_id": "DQ-3",
+   "ticker": "ACMEINFRA",
+   "level": "error",
+   "passed": true,
+   "detail": {
+    "bad_days": []
+   }
+  },
+  {
+   "etl_run_id": "etl-2026-12-03-post_close-40a9ff27",
+   "check_id": "DQ-3",
+   "ticker": "BHARATFIN",
+   "level": "error",
+   "passed": true,
+   "detail": {
+    "bad_days": []
+   }
+  },
+  {
+   "etl_run_id": "etl-2026-12-03-post_close-40a9ff27",
+   "check_id": "DQ-3",
+   "ticker": "VAYUMOTORS",
+   "level": "error",
+   "passed": true,
+   "detail": {
+    "bad_days": []
+   }
+  },
+  {
+   "etl_run_id": "etl-2026-12-03-post_close-40a9ff27",
+   "check_id": "DQ-3",
+   "ticker": "ZENFOODS",
+   "level": "error",
+   "passed": true,
+   "detail": {
+    "bad_days": []
+   }
+  },
+  {
+   "etl_run_id": "etl-2026-12-03-post_close-40a9ff27",
+   "check_id": "DQ-4",
+   "ticker": "ACMEINFRA",
+   "level": "warn",
+   "passed": true,
+   "detail": {
+    "zero": [],
+    "negative": []
+   }
+  },
+  {
+   "etl_run_id": "etl-2026-12-03-post_close-40a9ff27",
+   "check_id": "DQ-4",
+   "ticker": "BHARATFIN",
+   "level": "warn",
+   "passed": true,
+   "detail": {
+    "zero": [],
+    "negative": []
+   }
+  },
+  {
+   "etl_run_id": "etl-2026-12-03-post_close-40a9ff27",
+   "check_id": "DQ-4",
+   "ticker": "VAYUMOTORS",
+   "level": "warn",
+   "passed": true,
+   "detail": {
+    "zero": [],
+    "negative": []
+   }
+  },
+  {
+   "etl_run_id": "etl-2026-12-03-post_close-40a9ff27",
+   "check_id": "DQ-4",
+   "ticker": "ZENFOODS",
+   "level": "warn",
+   "passed": true,
+   "detail": {
+    "zero": [],
+    "negative": []
+   }
+  },
+  {
+   "etl_run_id": "etl-2026-12-03-post_close-40a9ff27",
+   "check_id": "DQ-5",
+   "ticker": "ACMEINFRA",
+   "level": "error",
+   "passed": true,
+   "detail": {
+    "bad_days": []
+   }
+  },
+  {
+   "etl_run_id": "etl-2026-12-03-post_close-40a9ff27",
+   "check_id": "DQ-5",
+   "ticker": "BHARATFIN",
+   "level": "error",
+   "passed": true,
+   "detail": {
+    "bad_days": []
+   }
+  },
+  {
+   "etl_run_id": "etl-2026-12-03-post_close-40a9ff27",
+   "check_id": "DQ-5",
+   "ticker": "VAYUMOTORS",
+   "level": "error",
+   "passed": true,
+   "detail": {
+    "bad_days": []
+   }
+  },
+  {
+   "etl_run_id": "etl-2026-12-03-post_close-40a9ff27",
+   "check_id": "DQ-5",
+   "ticker": "ZENFOODS",
+   "level": "error",
+   "passed": true,
+   "detail": {
+    "bad_days": []
+   }
+  },
+  {
+   "etl_run_id": "etl-2026-12-03-post_close-40a9ff27",
+   "check_id": "DQ-6",
+   "ticker": "ACMEINFRA",
+   "level": "warn",
+   "passed": true,
+   "detail": {
+    "missing": [],
+    "refilled": false
+   }
+  },
+  {
+   "etl_run_id": "etl-2026-12-03-post_close-40a9ff27",
+   "check_id": "DQ-6",
+   "ticker": "BHARATFIN",
+   "level": "warn",
+   "passed": true,
+   "detail": {
+    "missing": [],
+    "refilled": false
+   }
+  },
+  {
+   "etl_run_id": "etl-2026-12-03-post_close-40a9ff27",
+   "check_id": "DQ-6",
+   "ticker": "VAYUMOTORS",
+   "level": "warn",
+   "passed": true,
+   "detail": {
+    "missing": [],
+    "refilled": false
+   }
+  },
+  {
+   "etl_run_id": "etl-2026-12-03-post_close-40a9ff27",
+   "check_id": "DQ-6",
+   "ticker": "ZENFOODS",
+   "level": "warn",
+   "passed": true,
+   "detail": {
+    "missing": [],
+    "refilled": false
+   }
+  },
+  {
+   "etl_run_id": "etl-2026-12-03-post_close-40a9ff27",
+   "check_id": "DQ-7",
+   "ticker": "ACMEINFRA",
+   "level": "error",
+   "passed": true,
+   "detail": {
+    "returns": {},
+    "ex_dates": [],
+    "unexplained": [],
+    "confirmed_moves": []
+   }
+  },
+  {
+   "etl_run_id": "etl-2026-12-03-post_close-40a9ff27",
+   "check_id": "DQ-7",
+   "ticker": "BHARATFIN",
+   "level": "error",
+   "passed": true,
+   "detail": {
+    "returns": {},
+    "ex_dates": [],
+    "unexplained": [],
+    "confirmed_moves": []
+   }
+  },
+  {
+   "etl_run_id": "etl-2026-12-03-post_close-40a9ff27",
+   "check_id": "DQ-7",
+   "ticker": "VAYUMOTORS",
+   "level": "error",
+   "passed": true,
+   "detail": {
+    "returns": {},
+    "ex_dates": [],
+    "unexplained": [],
+    "confirmed_moves": []
+   }
+  },
+  {
+   "etl_run_id": "etl-2026-12-03-post_close-40a9ff27",
+   "check_id": "DQ-7",
+   "ticker": "ZENFOODS",
+   "level": "error",
+   "passed": true,
+   "detail": {
+    "returns": {
+     "2026-12-03": -0.6981
+    },
+    "ex_dates": [
+     "2026-12-03"
+    ],
+    "unexplained": [],
+    "confirmed_moves": []
+   }
+  },
+  {
+   "etl_run_id": "etl-2026-12-03-post_close-40a9ff27",
+   "check_id": "DQ-8",
+   "ticker": "ACMEINFRA",
+   "level": "warn",
+   "passed": true,
+   "detail": {
+    "skipped": "no bhavcopy or no bar"
+   }
+  },
+  {
+   "etl_run_id": "etl-2026-12-03-post_close-40a9ff27",
+   "check_id": "DQ-8",
+   "ticker": "BHARATFIN",
+   "level": "warn",
+   "passed": true,
+   "detail": {
+    "skipped": "no bhavcopy or no bar"
+   }
+  },
+  {
+   "etl_run_id": "etl-2026-12-03-post_close-40a9ff27",
+   "check_id": "DQ-8",
+   "ticker": "VAYUMOTORS",
+   "level": "warn",
+   "passed": true,
+   "detail": {
+    "skipped": "no bhavcopy or no bar"
+   }
+  },
+  {
+   "etl_run_id": "etl-2026-12-03-post_close-40a9ff27",
+   "check_id": "DQ-8",
+   "ticker": "ZENFOODS",
+   "level": "warn",
+   "passed": true,
+   "detail": {
+    "skipped": "no bhavcopy or no bar"
+   }
+  },
+  {
+   "etl_run_id": "etl-2026-12-03-post_close-40a9ff27",
+   "check_id": "DQ-9",
+   "ticker": "ACMEINFRA",
+   "level": "error",
+   "passed": true,
+   "detail": {
+    "stale_days": []
+   }
+  },
+  {
+   "etl_run_id": "etl-2026-12-03-post_close-40a9ff27",
+   "check_id": "DQ-9",
+   "ticker": "BHARATFIN",
+   "level": "error",
+   "passed": true,
+   "detail": {
+    "stale_days": []
+   }
+  },
+  {
+   "etl_run_id": "etl-2026-12-03-post_close-40a9ff27",
+   "check_id": "DQ-9",
+   "ticker": "VAYUMOTORS",
+   "level": "error",
+   "passed": true,
+   "detail": {
+    "stale_days": []
+   }
+  },
+  {
+   "etl_run_id": "etl-2026-12-03-post_close-40a9ff27",
+   "check_id": "DQ-9",
+   "ticker": "ZENFOODS",
+   "level": "error",
+   "passed": true,
+   "detail": {
+    "stale_days": []
+   }
+  }
+ ],
+ "freshness": {
+  "last_etl_finished_at": "2026-12-14T06:27:31.412435+00:00",
+  "last_etl_status": "ok",
+  "last_price_day": {
+   "ACMEINFRA": "2026-12-03",
+   "BHARATFIN": "2026-12-03",
+   "VAYUMOTORS": "2026-12-03",
+   "ZENFOODS": "2026-12-03"
+  },
+  "last_news_seen_at": "2026-12-14T06:27:31.182279+00:00",
+  "last_filing_seen_at": "2026-12-14T06:27:31.170617+00:00"
+ }
+}

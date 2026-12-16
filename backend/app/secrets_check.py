@@ -26,6 +26,7 @@ REQUIRED: dict[str, tuple[str, ...]] = {
     "forecast": ("DATABASE_URL",),
     "db": ("DATABASE_URL",),
     "seed": ("DATABASE_URL",),
+    "export-demo": ("DATABASE_URL",),
     "resume": ("DATABASE_URL",),
     "expire": ("DATABASE_URL",),
     "expire-overdue": ("DATABASE_URL",),

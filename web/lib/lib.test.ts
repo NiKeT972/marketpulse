@@ -1,0 +1,53 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { parseBrief, inline } from "./brief.ts";
+import { demoFile, filterAlerts } from "./demo.ts";
+import { istDateTime, sessionDate, hoursSince, durationSec } from "./format.ts";
+import { scale, bandPath } from "./chart.ts";
+
+test("brief: headings, lists, rules and inline marks", () => {
+  const blocks = parseBrief("# Title\n\n## High\n- **NTPC**: _event_ seen\n- b\n---\nEducational project. Not investment advice.");
+  assert.deepEqual(blocks.map((b) => b.kind), ["h1", "h2", "list", "rule", "p"]);
+  const list = blocks[2];
+  assert.ok(list.kind === "list");
+  assert.deepEqual(list.items[0], [{ text: "NTPC", bold: true }, { text: ": " }, { text: "event", italic: true }, { text: " seen" }]);
+});
+
+test("brief: html in the text stays text", () => {
+  assert.deepEqual(inline("<script>x</script>"), [{ text: "<script>x</script>" }]);
+  assert.deepEqual(inline("snake_case_name"), [{ text: "snake_case_name" }]);
+});
+
+test("demo: api paths map to static files", () => {
+  assert.equal(demoFile("/runs"), "/demo/runs.json");
+  assert.equal(demoFile("/runs/2026-12-03-post_close-abc"), "/demo/runs/2026-12-03-post_close-abc.json");
+  assert.equal(demoFile("/stocks/acmeinfra?days=180"), "/demo/stocks/ACMEINFRA.json");
+  assert.equal(demoFile("/alerts?severity=high"), "/demo/alerts.json");
+  assert.equal(demoFile("/runs/../../etc"), null);
+  assert.equal(demoFile("/runs/x/decision"), null);
+  assert.equal(demoFile("/me"), "demo:me");
+  assert.equal(demoFile("/metrics?days=30"), "/demo/metrics.json");
+});
+
+test("demo: alert filters", () => {
+  const rows = [{ severity: "high", ticker: "A" }, { severity: "low", ticker: "B" }, { severity: "medium", ticker: "A" }];
+  assert.equal(filterAlerts(rows, "/alerts?severity=high,medium").length, 2);
+  assert.equal(filterAlerts(rows, "/alerts?ticker=a").length, 2);
+  assert.equal(filterAlerts(rows, "/alerts").length, 3);
+});
+
+test("format: UTC is shown in IST", () => {
+  assert.equal(istDateTime("2026-12-11T11:17:00+00:00"), "11 Dec, 16:47 IST");
+  assert.equal(istDateTime(null), "—");
+  assert.equal(sessionDate("2026-12-03"), "3 Dec 2026");
+  assert.equal(hoursSince("2026-12-11T00:00:00Z", new Date("2026-12-11T06:00:00Z")), 6);
+  assert.equal(durationSec("2026-12-11T00:00:00Z", "2026-12-11T00:01:05Z"), "1m 5s");
+});
+
+test("chart: linear scale and band path", () => {
+  const s = scale([0, 10], [0, 100]);
+  assert.equal(s(5), 50);
+  assert.equal(scale([3, 3], [0, 100])(3), 50);
+  const p = bandPath([{ x: 0, lo: 1, hi: 2 }, { x: 1, lo: 1, hi: 3 }], (x) => x * 10, (y) => 100 - y);
+  assert.equal(p, "M0,98L10,97L10,99L0,99Z");
+});

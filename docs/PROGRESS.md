@@ -8,7 +8,7 @@
 - [ ] Google AI Studio key (Gemini overflow)
 - [ ] Resend account and API key
 - [ ] Render account linked to GitHub (needed in Phase 5)
-- [ ] Vercel project for `web/` (needed in Phase 6)
+- [ ] Vercel projects for `web/` (live + demo; steps in the Phase 6 section)
 - [ ] LangSmith key (optional)
 - [ ] GitHub Actions secrets (needed in Phase 4)
 - [ ] Decision: Supabase new API keys + JWKS JWT verification (see below)
@@ -31,7 +31,8 @@
 | 0 | waiting on owner | | checklist given |
 | 1 | exit check passed, awaiting review | `phase 1: ...` | rebuilt from the design; the 14 v0.1 tests don't exist |
 | 4 | exit check passed, awaiting review | `phase 4: ...` | models swapped to gpt-oss/Qwen/Gemini 3.5 (owner approved) |
-| 5 | code done; waiting on the owner's setup checklist | `phase 5: ...` | then: migrate Supabase, dispatch a run, verify pause/resume on Render |
+| 5 | deployed: Supabase + GitHub Actions + Render; live run paused on a high verdict | `phase 5: ...` | pending: approve over the Render API (owner login fix), 25 Dec dry run on GitHub |
+| 6 | built and tested locally; Vercel/Resend setup and exit check pending | `phase 6: ...` | dashboard, email, demo site |
 
 ## Phase 1: core fixes (3 Dec 2026)
 
@@ -423,173 +424,7 @@ Tests: 147 passed (+3: rubric in prompts, news-only cap, filing/price support ke
 - The cloud environment now also allows nsearchives.nseindia.com, www.nseindia.com and
   news.google.com.
 
-## Phase 3 — Volatility forecasting (6 Dec 2026)
-
-**What was built**
-- `app/forecast/models.py`: five models behind one interface (`fit(history)`, `update(row)`,
-  `forecast(h)`): hist22 (sample variance of the last 22 returns), EWMA (λ 0.94, seeded with the
-  first squared return), GARCH(1,1) and GJR-GARCH(1,1,1) with Student-t errors via `arch`, and
-  LightGBM-HAR (next-day log Parkinson variance from log Parkinson variance over 1/5/22 days, |r|,
-  India VIX and weekday; Duan smearing back to variance). Returns in percent; ex-date returns are
-  skipped.
-- `backtest.py`: rolling one-step-ahead walk-forward over the last 500 sessions; GARCH refit every
-  5 sessions on an expanding window (warm-started), LightGBM every 20 on a trailing 3 years,
-  EWMA/hist22 updated daily. Horizon 1 and horizon 5 (mean variance over 5 days) are stored.
-- `metrics.py`: QLIKE (vs Parkinson and vs r²), RMSE on vol, 95% VaR breaches, Kupiec POF,
-  Diebold–Mariano vs EWMA. `champion.py`: lowest QLIKE over the trailing 60 sessions.
-- Tables `vol_forecasts` (with a database CHECK `fitted_through < day`) and `backtest_results`
-  (migration 0003). `service.py` reads and writes them.
-- Post-close ETL stage 5: forecasts the next session for every eligible ticker, fills today's
-  forecast if a run was missed, and re-scores + re-picks champions on Fridays (or when a ticker has
-  no scores yet).
-- Quant analyst: shock = |r| / champion σ̂ (≥ 2.5 medium, ≥ 3.5 high, ex-dates skipped); regime
-  note (low) when the champion's 5-day σ̂ is above its own 1-year 90th percentile. The sentence
-  names the model ("NTPC fell 1.3%, 0.8× its EWMA forecast of 1.6%"); the finding's `model` field
-  records it. Without a stored forecast (demo companies, < 500 clean sessions) it computes EWMA.
-- CLI `forecast backtest`; `make backtest`.
-
-**Exit check evidence**
-- `make backtest`: 15 tickers × 5 models, 85 s; table in docs/EVALUATION.md.
-- No look-ahead: test_forecast::test_perturbing_day_t_never_changes_the_forecast_for_day_t (a wild
-  day t leaves every forecast for days ≤ t unchanged for all five models, and the next day reacts);
-  the database rejects a forecast whose `fitted_through` is not before its day; a champion picked
-  with day t's data is only used from the next session.
-- Metrics against hand-computed values, GARCH recursion against `arch` (rel 1e-6), champion pick
-  and ties: test_forecast.py, test_forecast_db.py.
-- Post-close forecast step for 15 tickers: 5.3 s (limit 2 min).
-- **CFM spreadsheet check waived by the owner (10 Dec 2026):** no reference values were available.
-  EWMA is instead checked against a hand-computed recursion (test_forecast::
-  test_ewma_recursion_by_hand). For the record, ours on ADANIENT (σ forecast for the day from data
-  up to the previous day, log returns on adjusted close, in %): 2023-02-01 5.224%,
-  2024-06-04 3.232%, 2025-12-01 1.790%.
-- Tests: 108 passed.
-
-**Results worth knowing (honest reading of docs/EVALUATION.md)**
-- EWMA is the strongest single model here: best mean QLIKE (0.423), best on 8 of 15 tickers, VaR
-  breaches 4.9% and no Kupiec rejection. Only 1 ticker shows a model significantly better than EWMA
-  (Diebold–Mariano).
-- GARCH/GJR under-breach (3.3–3.4%): on ADANIENT the 2023 crash pushes the fitted Student-t
-  towards very heavy tails (ν ≈ 2.6), so they over-forecast afterwards.
-- LightGBM-HAR has the lowest RMSE on vol but breaches VaR 7.9% of the time: it targets Parkinson
-  variance, which misses overnight gaps, so its σ̂ is too small for close-to-close VaR. Kept as
-  specified; a close-to-close scaling factor is an easy follow-up if wanted.
-- Champions vary by ticker (EWMA 4, GJR 4, LightGBM 5, GARCH 1, hist22 1), which is the point of
-  re-picking weekly.
-
-**Decisions to review**
-- LightGBM's rv_1/rv_5/rv_22 features are built from Parkinson variance (the target's own scale);
-  the squared-return rv columns in features_daily stay available.
-- LightGBM uses its native API, so scikit-learn is not needed.
-- `statsmodels` from the stack list is not used yet (scipy covers the tests).
-
-## Phase 4 — Live data + Groq (10–11 Dec 2026)
-
-**Status: code done and tested; the exit-check run with real LLMs is still pending.** The
-cloud environment has no `GROQ_API_KEY`, `GEMINI_API_KEY`, `LANGSMITH_API_KEY` or
-`LANGSMITH_PROJECT`. `api.groq.com` and `api.smith.langchain.com` were blocked by the network policy
-and have now been added to the "marketpulse" environment (Gemini's host was already reachable).
-Once the owner adds the four variables to the environment, a new session can run:
-`python -m app.cli run --type post_close --date <session>`, then `python -m app.cli trace RUN_ID`.
-
-**What was built**
-- `app/llm_clients.py`: one httpx client for Groq's and Gemini's OpenAI-compatible endpoints
-  (JSON mode, temperature 0, compact schema hint instead of a full JSON Schema). Chains:
-  analysts `llama-3.1-8b-instant → llama-4-scout → gemini-2.5-flash-lite → rules`;
-  critic and chat `llama-3.3-70b-versatile → llama-4-scout → gemini-2.5-flash-lite → rules`.
-  Models without a key are left out; no keys means rules only (with a warning).
-- Token-aware `RateLimiter`: at most 2 calls in flight; reads Groq's `x-ratelimit-remaining-tokens`
-  / `-requests` and `-reset-*` headers and waits for the window when the next call would not fit.
-  On 429 it waits `retry-after` (≤ 30 s, twice); a longer wait (daily cap) or a rejected key skips
-  the model so the chain overflows at once.
-- `RunBudget`: per-run token caps checked before each call: 8B 25K, 70B 15K, Scout/Gemini 30K
-  each (settings `BUDGET_*_TOKENS`). A spent model is skipped, never exceeded.
-- `call_structured` now records a `CallRecord` per attempt (model, tokens, ok/error, purpose);
-  `SkipModel` moves straight to the next model. Tokens spent on an invalid answer still count.
-- Critic LLM (`critic.select_for_llm`, `critic.llm_review`): only tickers with a medium+ finding or
-  conflicting findings, at most 6 a run (`CRITIC_LLM_MAX_TICKERS`), highest rule severity first.
-  A revision round re-reviews only the revised tickers among those 6 and reuses the rest, so the cap
-  holds across rounds. The LLM may lower severity and rewrite headline/rationale, may ask for one
-  revision, but **can never raise severity above the rules draft**. Evidence, event type and
-  fingerprint stay computed in code. Analyst summaries go into the critic prompt inside the
-  untrusted-data block (they were written from untrusted text).
-- Token cap per analyst prompt: at most 10 headlines (best tier, then newest, 260 chars, summary
-  dropped when it only repeats the title) and 6 filings (420 chars). The 4 Dec live data had about
-  31 headlines per ticker, which would have broken the 8B budget.
-- Runs record `tokens_in`, `tokens_out`, `llm_calls` and a per-model `token_usage` JSON
-  (migration 0004) in the persist node. Graph state carries `token_usage` (reducer) so parallel
-  analysts add up correctly; `GRAPH_VERSION` 1.1.0.
-- LangSmith: `app/tracing.py` turns tracing on when a key is set. LangGraph traces each node; each
-  model call is an `llm` run with `ls_model_name` and usage metadata; each `structured_call` run
-  shows its fallbacks. The root trace is named after the run_id. `cli trace RUN_ID` prints DB
-  totals per model, method:model per node, quant sentences and the LangSmith summary + URL.
-- Chat on 70B: the chain is built (`Chains.chat`); the chat graph itself is Phase 7.
-
-**Evidence so far**
-- `make test`: 140 passed (108 before + 32 new: test_llm_clients.py, test_critic_llm.py). The
-  new tests use httpx MockTransport and fake models; no test calls a real model.
-- Fresh container: `make backfill` (30,725 bars, status ok) and `make backtest` (90 s) re-run.
-  docs/EVALUATION.md was left at the reviewed Phase 3 version; the refreshed results are in the DB.
-- Live post-close run **without LLM keys** (rules path) for the 10 Dec session,
-  `2026-12-10-post_close-77fadd2e`: done; 15 tickers analysed; 0 tokens, 0 LLM calls;
-  `news rules x15, critic rules x15, quant code:EWMA x15`. Quant findings name their model
-  ("RELIANCE fell 3.5%, 2.2× its EWMA forecast of 1.6%").
-  A run at 01:54 IST on 11 Dec (`2026-12-11-post_close-f830eed4`) correctly blocked every ticker
-  on DQ-1/DQ-6 because the 11 Dec session had not traded yet.
-
-**Live run with keys, 11 Dec 2026 (17:30 IST) — exit check NOT passed: the spec's models are gone.**
-Keys for Groq, Gemini and LangSmith were set. Fresh container again: local Postgres 16 + pgvector,
-migrations, `make test` (140 passed), `make backfill`, `make backtest` (EVALUATION.md left at the
-reviewed version). Then `cli run --type post_close --date 2026-12-11`:
-`2026-12-11-post_close-d101b2b3`, status done in 49 s, 15 tickers, but **0 tokens**:
-
-```
-gemini-2.5-flash-lite                      calls 28  failed 28  tokens 0
-llama-3.1-8b-instant                       calls 23  failed 23  tokens 0
-llama-3.3-70b-versatile                    calls  5  failed  5  tokens 0
-meta-llama/llama-4-scout-17b-16e-instruct  calls 28  failed 28  tokens 0
-method:model per node: critic rules x15, filings rules x8, news rules x15, quant code:EWMA x15
-```
-
-Every call got HTTP 404, checked by hand against the APIs with the same keys:
-- Groq: `llama-3.1-8b-instant` and `llama-3.3-70b-versatile` -> `model_not_found`. Groq's
-  `/models` list for this key has no Llama chat models at all (no Scout either). Active chat
-  models: `openai/gpt-oss-20b`, `openai/gpt-oss-120b`, `qwen/qwen3.8-27b`, `allam-2-7b`.
-- Gemini: `gemini-2.5-flash-lite` -> 404 "no longer available to new users", suggesting
-  `gemini-3.5-flash-lite`.
-- The fallback chain behaved as designed: each 404 is a `SkipModel`, the chain moved on at once,
-  and every ticker finished on rules with `method=rules` recorded. One ticker failing never
-  failed the run.
-- LangSmith: tracing is on, but the key is a tracing-only key, so `cli trace` cannot read the
-  trace back (`403: projects:read is not allowed for tracing keys`). The trace for the run_id should
-  be in the `marketpulse` project in the LangSmith UI; reading it from the CLI needs a personal or
-  service key with read access.
-- Quant names EWMA again for every ticker. Confirmed this is the no-look-ahead rule, not a bug:
-  the backtest in this fresh container was scored through 11 Dec (`window_end = 2026-12-11`), and
-  `champion_for` only uses picks with `window_end < session`, so the picks (ADANIENT LightGBM-HAR,
-  INFY GARCH, LT hist22, TCS GJR, ...) apply from the 14 Dec session. EWMA is the fallback champion.
-- `llm_calls` (84) counts attempts, failed ones included; tokens are only from answered calls.
-
-**Needs the owner's decision (stack change, CLAUDE.md says ask first):** replacement models.
-Proposal: analysts `openai/gpt-oss-20b`, critic/chat `openai/gpt-oss-120b`, overflow
-`qwen/qwen3.8-27b` then `gemini-3.5-flash-lite`, then rules. Their free-tier token limits must be
-re-checked in the Groq console before the per-run budgets (25K / 15K) are carried over.
-After that: one more live run and `cli trace` for the exit check.
-
-**Decisions to review**
-- Analysts overflow to Qwen before Gemini (the spec gives the order for the critic chain only);
-  analysts never overflow to gpt-oss-120b, to keep its daily quota for the critic and chat.
-- Medium verdicts and the analyst budget: done in the follow-ups above. If 30K keeps overflowing,
-  the next lever is 8 headlines per prompt instead of 10.
-- Groq's daily token caps for the gpt-oss models are not in the response headers; check them in
-  the console (two full runs use about 60K on gpt-oss-20b a day).
-- The quant sentences on 10 Dec all name EWMA, although the backtest picked other champions
-  (e.g. MARUTI hist22, NTPC GARCH). In this fresh container the champions were picked with data
-  through 10 Dec, so under the no-look-ahead rule they apply from the next session; 10 Dec used
-  the EWMA fallback. Worth confirming on the next run.
-- Groq free-tier limits were not re-checked in the console (no key here); the caps are settings.
-
-
-## Phase 5 — Cloud deploy (11 Dec 2026): code done, waiting on the owner's setup
+## Phase 5 — Cloud deploy (11–14 Dec 2026): deployed; resume-over-API step pending (owner credentials)
 
 **Built**
 - `.github/workflows/`: `run-pre-market.yml` (`7 2 * * 1-5`, 07:37 IST) and `run-post-close.yml`
@@ -629,11 +464,75 @@ After that: one more live run and `cli trace` for the exit check.
   /health and that /runs refuses no token, reads a run, and optionally sends the decision).
 - CI passed on GitHub for bb6ae07.
 
-**Still to do for the exit check** (needs the owner's setup): migrate Supabase, dispatch the
-post-close workflow, see it pause on a high verdict, resume it with POST /runs/{id}/decision on
-Render, and dispatch a dry run for a holiday date.
+**Cloud setup (14 Dec, done by the owner):** Supabase project `marketpulse` (ap-south-1, session
+pooler), 9 GitHub secrets plus API_BASE_URL, PR #1 merged into `main` and `main` made the default
+branch (so the crons run), Render blueprint `marketpulse` -> service `marketpulse-api`
+(https://marketpulse-api-liie.onrender.com, free, Singapore).
 
-**Branches:** the repo's default branch is `claude/magical-tesla-39xlvm` (Phase 0). Scheduled
-workflows only run from the default branch, so this work has to reach it. `main` has an owner
-commit (6 Dec, "Tidy docs and docstrings") that deletes docs/BUILD_SPEC.md, which CLAUDE.md
-still points to; waiting on the owner.
+**Exit-check evidence so far**
+- `setup-database` (manual): 18 tables migrated, watchlist seeded (15 + India VIX), backfill
+  `etl-2026-12-11-backfill-fbb44bb4` ok in 2m20s: 30,757 price bars since 2019.
+- Render: the first deploy waited on an empty database (/health reads `runs`) and went live as soon
+  as the migration ran. `/health` in the owner's browser: `{"status":"ok","version":"1.1.0","mode":"live",…}`.
+- `run-post-close` #1 (date 2026-12-11): etl ok (all 12 DQ checks passed, 427 news inserted,
+  forecasts refit: champions lgbm_har ×3, gjr ×5, garch11 ×3, ewma ×3, hist22 ×1), but `agents`
+  failed twice (plus the 10-minute retry) in 5 s with no LLM calls: the database password contains a
+  `?`, which SQLAlchemy accepts but libpq (the LangGraph checkpointer) reads as the start of query
+  parameters. Fixed in `Settings.psycopg_url` (re-rendered with the password percent-encoded; test
+  with `? # /`), and the keep-alive ping now connects through SQLAlchemy instead of psql. PR #2.
+- `run-post-close` #2 (date 2026-12-11), run `2026-12-11-post_close-2be538a4`: **paused** on one
+  high verdict (NTPC). 1 high / 4 medium / 10 low. 23 LLM calls, 0 failed, no fallbacks:
+  gpt-oss-20b 17 calls, 23,129 tokens (cap 30K); gpt-oss-120b 6 calls, 5,163 tokens (cap 15K).
+- `api-smoke` #1 (approve NTPC): `/health` on Render 200, then Supabase refused the password grant
+  (`invalid_credentials`). The login user exists and is confirmed, so the OWNER_EMAIL/OWNER_PASSWORD
+  secrets do not match it. The owner will reset the login and re-run; nothing in the code to change.
+
+**Still to do:** resume a paused run with POST /runs/{id}/decision on Render (after the credentials
+fix; the NTPC run expires at 20:00 IST, and today's 16:47 scheduled run gives a fresh one), and a
+dry run for 2026-12-25 on GitHub (passes locally). The owner chose to start Phase 6 in parallel.
+
+## Phase 6 — Dashboard + email (14 Dec 2026): built and tested locally; cloud steps waiting on the owner
+
+**API** (`app/api/views.py`, `app/api/main.py`): read views for the dashboard, each a pure function
+over a session. `/runs` (with severity counts and pending tickers), `/runs/{id}` (findings, verdicts,
+evidence resolved to titles and links, tokens per model, brief), `/alerts`, `/stocks/{ticker}`,
+`/pipeline` (ETL runs, latest DQ grid, freshness), `/watchlist`, `/me`; public `/metrics`; owner-only
+`PUT /watchlist` (pause a ticker, edit aliases). CORS from `ALLOWED_ORIGINS`.
+The stock chart's ±2σ band uses the champion's stored forecast and, where none is stored (demo, or
+days before the first forecast), an EWMA (λ 0.94) computed in code from returns up to the day
+before (test: shocking a day's price does not move that day's band). `POST /runs` (manual run from
+the dashboard) is deferred: scheduled and workflow-dispatch runs cover it.
+
+**Email** (`app/emailer.py`): Resend over its HTTP API, used when `RESEND_API_KEY` and `OWNER_EMAIL`
+are set in live mode; otherwise the console emailer. The brief is HTML-escaped, then a small markdown
+subset is rendered with inline styles; the not-advice footer is always present. A failed send does not
+fail the run: the error is stored on the run and the alerts stay unsent, so the next run re-sends.
+API approvals (`resume_run` on Render) now send the email too.
+
+**Dashboard** (`web/`, Next.js 16, React 19, Tailwind 4, supabase-js): Today (approval cards for the
+owner, latest run, brief, heartbeat), Runs, run detail, Stocks, stock page (SVG chart with band and
+alert markers, past verdicts, news, filings), Pipeline (freshness, DQ grid, ETL runs), Metrics
+(backtest table), Settings (watchlist toggles for the owner), Login (magic link with implicit flow, or
+password), and placeholders for Ask and Label (Phase 7). Briefs are rendered as React elements, never
+as HTML; external links are http(s) only with `noopener noreferrer`. Times in IST. Security headers
+(CSP, nosniff, frame-deny). With `NEXT_PUBLIC_DEMO=1` the site reads `web/public/demo/*.json`
+(written by `export-demo`, the four fictional companies only; the export refuses any other symbol).
+
+**Checks:** backend 177 passed; web unit tests 6 passed (brief parser, demo path mapping incl. the
+`/metrics` vs `/me` bug found in the screenshots, IST formatting, chart paths); typecheck and demo
+build pass; all pages screenshotted on desktop and iPhone 13 with no console errors. CI gains a `web`
+job (npm ci, test, typecheck, demo build).
+
+**Owner steps** (secrets only in the provider dashboards):
+1. Vercel, project 1 "marketpulse" (live): import the repo, root directory `web`, env
+   `NEXT_PUBLIC_API_BASE_URL`, `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`.
+2. Vercel, project 2 "marketpulse-demo": same repo and root, env `NEXT_PUBLIC_DEMO=1` only.
+3. Supabase > Authentication > URL Configuration: site URL = the live Vercel URL; redirect URL
+   `https://<live>.vercel.app/login`.
+4. Render env: `ALLOWED_ORIGINS` = the live Vercel origin, `DASHBOARD_URL` = same, `RESEND_API_KEY`.
+5. GitHub: secret `RESEND_API_KEY`; variables `DASHBOARD_URL` (and `RESEND_FROM` once a domain is
+   verified in Resend; until then the test sender delivers only to the Resend account's own address,
+   so the Resend account must use OWNER_EMAIL).
+
+**Exit check (pending the steps above):** approve a high alert from a phone, the brief arrives by
+email, the Pipeline page shows DQ, the demo URL works without login.

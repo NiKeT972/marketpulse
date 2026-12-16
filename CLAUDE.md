@@ -64,4 +64,9 @@ Scheduled runs: GitHub Actions (never an in-process scheduler). API: Render free
 - `make backtest` / `python -m app.cli forecast backtest [--ticker T1,T2] [--oos 500] [--out FILE]`
   — rolling volatility backtest, champion per ticker, table (writes docs/EVALUATION.md via make)
 
+- `make demo-export` / `python -m app.cli export-demo --out ../web/public/demo` — static JSON for the
+  public demo site (fresh database recommended; fictional companies only)
+- `make web-install`, `make web-dev`, `make web-test` — dashboard (web/, Next.js); `NEXT_PUBLIC_DEMO=1`
+  serves web/public/demo with no login
+
 Keep this list in sync with the Makefile as commands are added.

@@ -1,0 +1,32 @@
+@import "tailwindcss";
+
+@theme {
+  --color-navy-950: #071226;
+  --color-navy-900: #0b1e3f;
+  --color-navy-800: #12305f;
+  --color-navy-700: #1b437f;
+  --color-navy-100: #e6ecf5;
+  --color-navy-50: #f4f7fb;
+  --color-sev-high: #b42318;
+  --color-sev-medium: #b54708;
+  --color-sev-low: #475467;
+  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+
+@layer base {
+  body { @apply bg-navy-50 text-slate-900 antialiased; }
+  a { @apply text-navy-700 underline-offset-2 hover:underline; }
+  h1 { @apply text-xl font-semibold text-navy-900; }
+  h2 { @apply text-base font-semibold text-navy-900; }
+}
+
+@utility card { @apply rounded-lg border border-slate-200 bg-white p-4 shadow-sm; }
+@layer components {
+.table { @apply w-full text-left text-sm; }
+.table th { @apply border-b border-slate-200 px-2 py-1.5 text-xs font-semibold uppercase tracking-wide text-slate-500; }
+.table td { @apply border-b border-slate-100 px-2 py-1.5 align-top; }
+}
+@utility btn { @apply inline-flex items-center justify-center rounded-md px-3 py-2 text-sm font-medium disabled:opacity-50; }
+@utility btn-primary { @apply btn bg-navy-800 text-white hover:bg-navy-700; }
+@utility btn-ghost { @apply btn border border-slate-300 bg-white text-slate-800 hover:bg-slate-50; }
+@utility muted { @apply text-sm text-slate-500; }

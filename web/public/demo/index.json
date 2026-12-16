@@ -1,0 +1,14 @@
+{
+ "run_ids": [
+  "2026-12-03-post_close-1163f15b",
+  "2026-12-03-pre_market-7ca51a45",
+  "2026-12-02-post_close-5e67827a"
+ ],
+ "generated_for": "2026-12-03",
+ "tickers": [
+  "ACMEINFRA",
+  "BHARATFIN",
+  "VAYUMOTORS",
+  "ZENFOODS"
+ ]
+}

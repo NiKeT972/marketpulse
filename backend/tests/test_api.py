@@ -130,3 +130,73 @@ def test_internal_expiry_disabled_without_configured_secret(api, monkeypatch):
     get_settings.cache_clear()
     r = api.post("/internal/expire-approvals", headers={"X-Internal-Secret": ""})
     assert r.status_code == 503
+
+
+# --- Phase 6: dashboard read routes -------------------------------------------------------------
+
+TODAY = date(2026, 12, 3)
+
+
+def test_new_routes_need_a_reader_and_metrics_is_public(api):
+    for path in ("/me", "/alerts", "/stocks/ACMEINFRA", "/pipeline", "/watchlist"):
+        assert api.get(path).status_code == 401, path
+    assert api.put("/watchlist", json=[]).status_code == 401
+    assert api.get("/metrics").status_code == 200
+    assert api.get("/me", headers=hdr(token(READER))).json() == {"email": READER, "role": "reader"}
+
+
+def test_dashboard_views_over_a_demo_run(api):
+    out = runner.start_run("post_close", mode="demo", today=TODAY, deps=Deps())
+    h = hdr(token(READER))
+    runs = api.get("/runs", headers=h).json()
+    assert runs[0]["run_id"] == out.run_id and runs[0]["pending"] == ["BHARATFIN"]
+    assert runs[0]["severity_counts"]["high"] == 1
+
+    detail = api.get(f"/runs/{out.run_id}", headers=h).json()
+    assert detail["verdicts"][0]["severity"] == "high"  # sorted by severity
+    cited = {i for v in detail["verdicts"] for i in v["evidence_ids"]}
+    assert cited and cited <= set(detail["evidence"])  # every cited ID resolves
+    assert any(e["url"] for e in detail["evidence"].values())
+    bars = [e for i, e in detail["evidence"].items() if i.startswith("bar:")]
+    assert bars and all(e["kind"] == "quant" and e["title"].startswith("Daily price bar") for e in bars)
+
+    highs = api.get("/alerts?severity=high", headers=h).json()
+    assert [a["ticker"] for a in highs] == ["BHARATFIN"] and highs[0]["session_date"] == "2026-12-03"
+
+    st = api.get("/stocks/bharatfin?days=60", headers=h).json()
+    assert st["ticker"] == "BHARATFIN" and len(st["prices"]) > 20
+    assert st["markers"] and st["markers"][0]["severity"] == "high"
+    days = [p["day"] for p in st["prices"]]
+    assert days == sorted(days)
+    for b in st["band"]:
+        assert b["lower"] < b["upper"]
+    assert api.get("/stocks/NOPE", headers=h).status_code == 404
+
+    pl = api.get("/pipeline", headers=h).json()
+    assert pl["etl_runs"] and pl["latest_dq"]
+    assert pl["freshness"]["last_price_day"]["ACMEINFRA"] == "2026-12-03"
+
+    m = api.get("/metrics").json()
+    assert m["runs"]["total"] >= 1 and m["analyst_accuracy"] is None
+
+
+def test_watchlist_edit_is_owner_only(api):
+    runner.start_run("post_close", mode="demo", today=TODAY, deps=Deps())  # seeds the demo watchlist
+    body = [{"symbol": "zenfoods", "active": False, "aliases": ["Zen Foods", " "]}]
+    assert api.put("/watchlist", json=body, headers=hdr(token(READER))).status_code == 403
+    r = api.put("/watchlist", json=body, headers=hdr(token(OWNER)))
+    assert r.status_code == 200
+    zen = next(w for w in r.json() if w["symbol"] == "ZENFOODS")
+    assert zen["active"] is False and zen["aliases"] == ["Zen Foods"]
+    bad = [{"symbol": "RELIANCE", "active": False}]  # a live ticker cannot be edited in demo mode
+    assert api.put("/watchlist", json=bad, headers=hdr(token(OWNER))).status_code == 404
+
+
+def test_cors_allows_the_configured_dashboard_origin(api):
+    r = api.options("/runs", headers={"Origin": "http://localhost:3000",
+                                      "Access-Control-Request-Method": "GET",
+                                      "Access-Control-Request-Headers": "Authorization"})
+    assert r.headers.get("access-control-allow-origin") == "http://localhost:3000"
+    r = api.options("/runs", headers={"Origin": "https://evil.example",
+                                      "Access-Control-Request-Method": "GET"})
+    assert "access-control-allow-origin" not in r.headers
