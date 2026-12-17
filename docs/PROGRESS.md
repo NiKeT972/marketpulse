@@ -536,3 +536,42 @@ job (npm ci, test, typecheck, demo build).
 
 **Exit check (pending the steps above):** approve a high alert from a phone, the brief arrives by
 email, the Pipeline page shows DQ, the demo URL works without login.
+
+## Fix: scheduled runs started hours off schedule (17 Dec 2026)
+
+**What happened.** Every scheduled run on 15–17 Dec reported success, but GitHub started them
+3–9 hours away from their cron times:
+
+| Run | Cron (IST) | Started (IST) | Result before the fix |
+| --- | --- | --- | --- |
+| post-close | 16:47 | 15 Dec 14:13 | ETL and analysis ran while the market was open |
+| post-close | 16:47 | 16 Dec 10:33 | half-day bar loaded; 22 LLM calls (24.8K tokens) on it |
+| post-close | 16:47 | 17 Dec 01:49 | treated 17 Dec (not traded yet) as the session; all "not analysed" |
+| pre-market | 07:37 | 16 Dec 18:57, 17 Dec 13:53 | `missed_late` (correct) |
+
+The start check only caught late starts, and the ETL job had no check at all.
+
+**Fix.**
+- Start window per run type (IST): pre-market 06:30–08:45, post-close 16:00–18:30
+  (`calendar.RUN_EARLIEST`). An earlier scheduled start returns `too_early` and touches nothing.
+- `runner.scheduled_gate` (calendar + `repo.scheduled_run_exists`) gates both jobs: the ETL job now
+  passes `--scheduled` too, so it never loads a half-day bar.
+- Four cron attempts per window (pre-market 07:37/07:52/08:07/08:22, post-close
+  16:47/17:17/17:47/18:17 IST). The first inside the window runs; later ones exit `already_done`
+  (a done, paused, expired or `missed_late` run, or a `running` one under 90 minutes old, covers the
+  session; a failed or stale running one does not). `too_early` and `already_done` write no run row.
+- Manual runs (workflow_dispatch, CLI, `--date`) are never held back.
+- Tests: 182 passed (+5: the 15–17 Dec starts are `too_early`, an early run fetches nothing and
+  records nothing, a second attempt is `already_done`, failed/stale runs don't block a retry, and a
+  scheduled ETL outside the window loads nothing). actionlint clean.
+
+**Still worth considering.** If GitHub keeps starting crons hours late, all four attempts can miss
+the window. The reliable fix is an external scheduler (e.g. cron-job.org) calling
+`workflow_dispatch` at the exact time; that needs a fine-grained GitHub token stored there, so it is
+the owner's call.
+
+**Data from the bad runs.** The 16 Dec post-close ETL stored an intraday 16 Dec bar; the 01:49 IST
+run's price fetch re-downloads recent days and the upsert replaces changed bars, so it is most
+likely corrected, but this can't be checked from here (the cloud database URL is only in GitHub
+secrets). To be sure, run `run-post-close` manually with `date` = 2026-12-16 once; re-running a day
+is idempotent and refreshes the bar and the forecast.

@@ -96,6 +96,13 @@ def _etl(a: argparse.Namespace) -> int:
     from app.timeutil import utcnow
 
     mode = "demo" if a.demo else get_settings().mode
+    if a.action == "run" and a.scheduled:
+        # Same gate as the agents job: never load a half-day bar or redo a covered session.
+        from app.runner import scheduled_gate
+        action, why = scheduled_gate(a.type, utcnow(), mode, scheduled=True, today=a.date)
+        if action != "run":
+            print(f"etl skipped: {action} ({why})")
+            return 0
     today = a.date or ist_date(utcnow())
     if a.action == "backfill":
         # Up to the last session that has closed (today's only after 16:00 IST).
@@ -155,11 +162,12 @@ def _forecast(a: argparse.Namespace) -> int:
 
 
 def _dry_run(a: argparse.Namespace) -> int:
-    """Print what a run started now would do. Reads the calendar and clock only."""
-    from app.calendar import schedule_check
+    """Print what a run started now would do. Reads the calendar, the clock and the runs table."""
+    from app.runner import scheduled_gate
     from app.timeutil import utcnow
 
-    action, why = schedule_check(a.type, utcnow(), scheduled=a.scheduled, today_ist=a.date)
+    mode = "demo" if a.demo else get_settings().mode
+    action, why = scheduled_gate(a.type, utcnow(), mode, scheduled=a.scheduled, today=a.date)
     print(f"dry run: {action} ({why})")
     return 0
 
@@ -177,7 +185,8 @@ def main(argv: list[str] | None = None) -> int:
     r.add_argument("--scheduled", action="store_true",
                    help="cron run: enforce the start deadline (late -> missed_late)")
     r.add_argument("--dry-run", action="store_true",
-                   help="print what the run would do (run / skipped_holiday / missed_late), touch nothing")
+                   help="print what the run would do (run / skipped_holiday / too_early / already_done / "
+                        "missed_late), touch nothing")
 
     e = sub.add_parser("etl", help="run the data pipeline without the agents")
     e.add_argument("action", choices=["run", "backfill"])
@@ -185,6 +194,8 @@ def main(argv: list[str] | None = None) -> int:
     e.add_argument("--since", type=date.fromisoformat, default=date(2019, 1, 1))
     e.add_argument("--demo", action="store_true", help="fictional companies only")
     e.add_argument("--date", type=date.fromisoformat, help="treat this IST date as today")
+    e.add_argument("--scheduled", action="store_true",
+                   help="cron run: skip outside the start window or when the session is covered")
 
     rs = sub.add_parser("resume", help="approve or reject a paused run's alerts")
     rs.add_argument("run_id")
@@ -266,7 +277,7 @@ def main(argv: list[str] | None = None) -> int:
         o = runner.start_run(a.type, mode=mode, today=a.date, skip_etl=a.skip_etl,
                              scheduled=a.scheduled)
         _print_outcome(o)
-        if o.status not in ("skipped_holiday", "missed_late"):
+        if o.status not in ("skipped_holiday", "missed_late", "too_early", "already_done"):
             print()
             _print_trace(o.run_id, langsmith=False)
         return 0

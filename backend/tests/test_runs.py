@@ -228,3 +228,60 @@ def test_failed_email_finishes_the_run_and_keeps_alerts_unsent(db):  # Phase 6
         run = s.get(Run, out.run_id)
         assert run.brief_md and "email not sent (broken)" in run.error
     assert count(AlertLog) == 0  # the next run can still send them
+
+
+class _NoFetch:
+    def __getattr__(self, name):
+        raise AssertionError("this run must not fetch anything")
+
+
+def test_scheduled_run_before_the_close_is_too_early_and_touches_nothing(db):
+    early = datetime(2026, 12, 3, 5, 3, tzinfo=timezone.utc)  # 10:33 IST, market open
+    out = runner.start_run("post_close", mode="demo", now=early, scheduled=True, deps=Deps(),
+                           extractor=_NoFetch())
+    assert out.status == "too_early" and "16:00" in out.detail
+    assert count(Run) == 0 and count(PriceBar) == 0  # no half-day bar, no run row
+
+
+def test_second_scheduled_attempt_for_a_covered_session_is_already_done(db):
+    first_at = datetime(2026, 12, 3, 11, 17, tzinfo=timezone.utc)  # 16:47 IST
+    first = runner.start_run("post_close", mode="demo", now=first_at, scheduled=True, deps=deps())
+    assert first.status in ("paused", "done")
+    runs, bars = count(Run), count(PriceBar)
+    again = runner.start_run("post_close", mode="demo", scheduled=True, deps=deps(),
+                             now=datetime(2026, 12, 3, 11, 47, tzinfo=timezone.utc),
+                             extractor=_NoFetch())
+    assert again.status == "already_done" and first.run_id in again.detail
+    assert count(Run) == runs and count(PriceBar) == bars
+
+
+def test_failed_or_stale_running_runs_do_not_block_a_retry(db):
+    from app.db import repo
+
+    now = datetime(2026, 12, 3, 11, 47, tzinfo=timezone.utc)
+    with session_scope() as s:
+        for rid, status, started in [("f", "failed", now), ("old", "running", datetime(
+                2026, 12, 3, 9, 0, tzinfo=timezone.utc))]:
+            s.add(Run(run_id=rid, run_type="post_close", session_date=TODAY, mode="demo",
+                      status=status, graph_version="x", started_at=started))
+    with session_scope() as s:
+        assert repo.scheduled_run_exists(s, "post_close", TODAY, "demo", now) is None
+        s.add(Run(run_id="live", run_type="post_close", session_date=TODAY, mode="demo",
+                  status="running", graph_version="x", started_at=now))
+    with session_scope() as s:
+        assert repo.scheduled_run_exists(s, "post_close", TODAY, "demo", now) == "live"
+        # another mode or run type is not covered
+        assert repo.scheduled_run_exists(s, "post_close", TODAY, "live", now) is None
+        assert repo.scheduled_run_exists(s, "pre_market", TODAY, "demo", now) is None
+
+
+def test_scheduled_etl_outside_the_window_loads_nothing(db, capsys, monkeypatch):
+    from app import cli
+    from app.etl.extract import live
+
+    monkeypatch.setattr(live, "LiveExtractor", lambda *a, **k: _NoFetch())
+    monkeypatch.setattr("app.timeutil.utcnow",
+                        lambda: datetime(2026, 12, 3, 5, 3, tzinfo=timezone.utc))
+    assert cli.main(["etl", "run", "--type", "post_close", "--scheduled"]) == 0
+    assert "etl skipped: too_early" in capsys.readouterr().out
+    assert count(PriceBar) == 0

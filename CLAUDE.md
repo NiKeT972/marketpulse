@@ -56,8 +56,10 @@ Scheduled runs: GitHub Actions (never an in-process scheduler). API: Render free
 - `python -m app.cli db upgrade`, `python -m app.cli seed watchlist`
 - `make backfill` — live price history since 2019 (15 tickers + India VIX) with DQ checks
 - `python -m app.cli run ... --skip-etl` — analyse what the database already holds
-- `python -m app.cli run ... --scheduled` — cron run: late start records `missed_late`; `--dry-run` prints
-  run / skipped_holiday / missed_late and touches nothing
+- `python -m app.cli run ... --scheduled` — cron run: only inside its IST window (pre-market 06:30–08:45,
+  post-close 16:00–18:30). Early start → `too_early`, session already covered → `already_done` (both touch
+  nothing), late start records `missed_late`; `--dry-run` prints the decision and touches nothing.
+  `etl run ... --scheduled` applies the same gate
 - On GitHub Actions (`CI=true`) and Render (`RENDER=true`) a missing required secret exits 2 and names it
 - `python -m app.cli etl run --type pre_market|post_close [--demo] [--date YYYY-MM-DD]`
 - `python -m app.cli etl backfill --since 2019-01-01 [--demo] [--date YYYY-MM-DD]`

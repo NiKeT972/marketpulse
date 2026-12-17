@@ -1,9 +1,14 @@
-# pre_market run: 07:37 IST, deadline 08:45 IST (DESIGN §6). Odd minutes on purpose: GitHub delays top-of-hour crons.
+# pre_market run: window 06:30-08:45 IST (DESIGN §6). GitHub often starts crons late, so there
+# are four attempts (07:37, 07:52, 08:07, 08:22 IST); the first inside the window runs and the
+# rest exit as already_done. Odd minutes on purpose: GitHub delays top-of-hour crons.
 name: run-pre-market
 
 on:
   schedule:
     - cron: "7 2 * * 1-5"
+    - cron: "22 2 * * 1-5"
+    - cron: "37 2 * * 1-5"
+    - cron: "52 2 * * 1-5"
   workflow_dispatch:
     inputs:
       date:
