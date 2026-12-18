@@ -4,6 +4,7 @@ import { parseBrief, inline } from "./brief.ts";
 import { demoFile, filterAlerts } from "./demo.ts";
 import { istDateTime, sessionDate, hoursSince, durationSec } from "./format.ts";
 import { scale, bandPath } from "./chart.ts";
+import { authBaseUrl } from "./authurl.ts";
 
 test("brief: headings, lists, rules and inline marks", () => {
   const blocks = parseBrief("# Title\n\n## High\n- **NTPC**: _event_ seen\n- b\n---\nEducational project. Not investment advice.");
@@ -50,4 +51,12 @@ test("chart: linear scale and band path", () => {
   assert.equal(scale([3, 3], [0, 100])(3), 50);
   const p = bandPath([{ x: 0, lo: 1, hi: 2 }, { x: 1, lo: 1, hi: 3 }], (x) => x * 10, (y) => 100 - y);
   assert.equal(p, "M0,98L10,97L10,99L0,99Z");
+});
+
+test("auth: the browser uses the site's /sb proxy unless it is turned off", () => {
+  const real = "https://abc.supabase.co";
+  assert.equal(authBaseUrl("https://mp.vercel.app", real, undefined), "https://mp.vercel.app/sb");
+  assert.equal(authBaseUrl("https://mp.vercel.app/", real, "1"), "https://mp.vercel.app/sb");
+  assert.equal(authBaseUrl("https://mp.vercel.app", real, "0"), real);
+  assert.equal(authBaseUrl(null, real, undefined), real); // server render: no window
 });

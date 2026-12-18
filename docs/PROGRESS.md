@@ -31,7 +31,7 @@
 | 0 | waiting on owner | | checklist given |
 | 1 | exit check passed, awaiting review | `phase 1: ...` | rebuilt from the design; the 14 v0.1 tests don't exist |
 | 4 | exit check passed, awaiting review | `phase 4: ...` | models swapped to gpt-oss/Qwen/Gemini 3.5 (owner approved) |
-| 5 | deployed: Supabase + GitHub Actions + Render; live run paused on a high verdict | `phase 5: ...` | pending: approve over the Render API (owner login fix), 25 Dec dry run on GitHub |
+| 5 | exit check passed (18 Dec), awaiting review | `phase 5: ...` | approve over the Render API worked; scheduling fix merged (PR #4) |
 | 6 | built and tested locally; Vercel/Resend setup and exit check pending | `phase 6: ...` | dashboard, email, demo site |
 
 ## Phase 1: core fixes (3 Dec 2026)
@@ -575,3 +575,34 @@ run's price fetch re-downloads recent days and the upsert replaces changed bars,
 likely corrected, but this can't be checked from here (the cloud database URL is only in GitHub
 secrets). To be sure, run `run-post-close` manually with `date` = 2026-12-16 once; re-running a day
 is idempotent and refreshes the bar and the forecast.
+
+## Phase 5 exit check passed (18 Dec 2026)
+
+- PR #4 (scheduling window + four cron attempts) merged into `main`.
+- `run-post-close` #7, manual, date 2026-12-16: ETL ok and the 16 Dec prices unchanged
+  (`inserted 0, updated 0`), so the 17 Dec 01:49 IST run had already replaced the half-day bar.
+  Run `2026-12-16-post_close-949ecab6` paused on LT (high). 32 LLM calls, 36.8K tokens:
+  gpt-oss-20b 24 calls / 29.2K (2 failed and overflowed to qwen3.8-27b, 2 calls / 2.3K),
+  gpt-oss-120b 6 calls / 5.3K.
+- `api-smoke` #2 (owner secrets fixed): `/health` 200 on Render, `/runs` without a token 401,
+  Supabase sign-in ok, `POST /runs/2026-12-16-post_close-949ecab6/decision {"LT": "approve"}`
+  resumed the run from its Postgres checkpoint: status `done`, LT `approved` with `decided_by` set.
+- Still open, not blocking: the 25 Dec holiday dry run on GitHub (passes locally); watch the
+  next scheduled runs to see whether the four attempts land inside the window.
+
+## Fix: dashboard sign-in failed on Indian ISPs (18 Dec 2026)
+
+The owner's browser got `net::ERR_NAME_NOT_RESOLVED` for `<project>.supabase.co`: several Indian
+ISPs do not resolve supabase.co, so sign-in never reached Supabase (the page showed a generic
+"Sign-in failed"). The same credentials work from GitHub's runners (api-smoke).
+
+Fix: the browser now calls Supabase Auth on the site's own origin under `/sb`
+(`web/lib/authurl.ts`), and a Next.js rewrite on Vercel forwards `/sb/*` to the real
+`NEXT_PUBLIC_SUPABASE_URL` from Vercel's servers. No Vercel setting changes; CSP `connect-src 'self'`
+already covers it. `NEXT_PUBLIC_SUPABASE_PROXY=0` turns it off. The API on Render still verifies
+tokens against Supabase directly. Checked locally: a production build forwards
+`POST /sb/auth/v1/token?grant_type=password` (path, query, apikey header, body) to a mock; web tests
+7 passed, typecheck clean.
+
+Known limit: emailed magic links still point at supabase.co (Supabase writes them), so on those
+ISPs use the password sign-in.

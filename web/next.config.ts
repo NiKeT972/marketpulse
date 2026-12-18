@@ -17,6 +17,10 @@ const csp = [
 const nextConfig: NextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
+  // Supabase Auth through this site's origin (lib/authurl.ts): some ISPs cannot resolve supabase.co.
+  async rewrites() {
+    return supabase ? [{ source: "/sb/:path*", destination: `${supabase.replace(/\/$/, "")}/:path*` }] : [];
+  },
   async headers() {
     return [{
       source: "/:path*",
