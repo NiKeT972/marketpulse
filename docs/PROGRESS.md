@@ -592,9 +592,13 @@ is idempotent and refreshes the bar and the forecast.
 
 ## Fix: dashboard sign-in failed on Indian ISPs (18 Dec 2026)
 
-The owner's browser got `net::ERR_NAME_NOT_RESOLVED` for `<project>.supabase.co`: several Indian
-ISPs do not resolve supabase.co, so sign-in never reached Supabase (the page showed a generic
-"Sign-in failed"). The same credentials work from GitHub's runners (api-smoke).
+The owner's browser got `net::ERR_NAME_NOT_RESOLVED` for the Supabase host, so sign-in never reached
+Supabase (the page showed a generic "Sign-in failed"). **Actual cause (found after this fix):** a
+one-letter typo in Vercel's `NEXT_PUBLIC_SUPABASE_URL` (`tdes…` instead of the project ref `tdses…`);
+Vercel's own servers got `DNS_HOSTNAME_NOT_FOUND` too, which ruled out the ISP. The owner re-added
+the variable (type Config) and redeployed; a sign-in through the live `/sb` proxy with a made-up
+account now returns Supabase's `invalid_credentials`, and the owner signed in. The `/sb` proxy below
+is kept as protection against ISPs that do block supabase.co.
 
 Fix: the browser now calls Supabase Auth on the site's own origin under `/sb`
 (`web/lib/authurl.ts`), and a Next.js rewrite on Vercel forwards `/sb/*` to the real
