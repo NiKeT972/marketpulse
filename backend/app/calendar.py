@@ -91,7 +91,10 @@ def session_date_for(run_type: RunType, today_ist: date) -> date | None:
 
 # --- schedule (DESIGN §6) --------------------------------------------------------------------
 
-# A scheduled run that starts after its deadline records `missed_late` and sends nothing.
+# A scheduled run may only start inside its window (IST). Before it: `too_early` (nothing
+# recorded; GitHub sometimes starts crons hours off, and a post-close run before the close
+# would load a half-day bar). After it: `missed_late` (recorded, nothing sent).
+RUN_EARLIEST: dict[str, time] = {"pre_market": time(6, 30), "post_close": time(16, 0)}
 RUN_DEADLINE: dict[str, time] = {"pre_market": time(8, 45), "post_close": time(18, 30)}
 # Pending approvals expire at these IST times on the run's own date.
 APPROVAL_CLOSE: dict[str, time] = {"pre_market": time(9, 10), "post_close": time(20, 0)}
@@ -107,15 +110,25 @@ def approval_close(run_type: str, run_day_ist: date) -> datetime:
     return datetime.combine(run_day_ist, APPROVAL_CLOSE[run_type], tzinfo=IST)
 
 
+def run_earliest(run_type: RunType, today_ist: date) -> datetime:
+    """The earliest IST time a scheduled `run_type` run may start on `today_ist`."""
+    return datetime.combine(today_ist, RUN_EARLIEST[run_type], tzinfo=IST)
+
+
 def schedule_check(run_type: RunType, now_utc: datetime, *, scheduled: bool,
                    today_ist: date | None = None) -> tuple[str, str]:
-    """What a run started now should do: ('run' | 'skipped_holiday' | 'missed_late', reason).
+    """What a run started now should do:
+    ('run' | 'skipped_holiday' | 'too_early' | 'missed_late', reason).
 
     Manual runs skip the validity window (DESIGN §6 rule 6); `today_ist` overrides the date.
     """
     today = today_ist or ist_date(now_utc)
     if session_date_for(run_type, today) is None:
         return "skipped_holiday", f"{today.isoformat()} is not an NSE trading day ({holiday_name(today)})"
+    if scheduled and today_ist is None and now_utc < run_earliest(run_type, today):
+        at = now_utc.astimezone(IST).strftime("%H:%M")
+        return "too_early", (f"started {at} IST, before the {RUN_EARLIEST[run_type]:%H:%M} IST "
+                             f"start of the {run_type} window; nothing loaded or analysed")
     if scheduled and today_ist is None and now_utc > run_deadline(run_type, today):
         late = now_utc.astimezone(IST).strftime("%H:%M")
         return "missed_late", (f"started {late} IST, after the {RUN_DEADLINE[run_type]:%H:%M} IST "

@@ -1,6 +1,8 @@
 # Reusable: ETL job, then the agents job (needs: etl). Called by run-pre-market.yml and
 # run-post-close.yml. Each job retries once after 10 minutes on failure (DESIGN §6 rule 3).
-# Scheduled runs pass --scheduled, so a run that starts after its deadline records missed_late.
+# Scheduled runs pass --scheduled to both jobs: outside the start window the ETL loads nothing and
+# the agents job exits too_early / missed_late; a session another attempt already covered exits
+# already_done.
 # Holidays and weekends exit 0 with skipped_holiday. Secrets come from repository secrets only.
 name: pipeline
 
@@ -59,13 +61,13 @@ jobs:
       - name: ETL (attempt 1)
         id: try1
         continue-on-error: true
-        run: python -m app.cli etl run --type ${{ inputs.run_type }} $DATE_ARG
+        run: python -m app.cli etl run --type ${{ inputs.run_type }} $SCHEDULED $DATE_ARG
       - name: Wait 10 minutes before the retry
         if: steps.try1.outcome == 'failure'
         run: sleep 600
       - name: ETL (attempt 2)
         if: steps.try1.outcome == 'failure'
-        run: python -m app.cli etl run --type ${{ inputs.run_type }} $DATE_ARG
+        run: python -m app.cli etl run --type ${{ inputs.run_type }} $SCHEDULED $DATE_ARG
 
   agents:
     needs: etl

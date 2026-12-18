@@ -1,9 +1,15 @@
-# post_close run: 16:47 IST, deadline 18:30 IST; the ETL includes the forecast (DESIGN §6). Odd minutes on purpose: GitHub delays top-of-hour crons.
+# post_close run: window 16:00-18:30 IST; the ETL includes the forecast (DESIGN §6). GitHub often
+# starts crons late (or early), so there are four attempts (16:47, 17:17, 17:47, 18:17 IST); the
+# first inside the window runs and the rest exit as already_done. A start before 16:00 IST is
+# too_early and loads nothing (no half-day bars). Odd minutes on purpose.
 name: run-post-close
 
 on:
   schedule:
     - cron: "17 11 * * 1-5"
+    - cron: "47 11 * * 1-5"
+    - cron: "17 12 * * 1-5"
+    - cron: "47 12 * * 1-5"
   workflow_dispatch:
     inputs:
       date:

@@ -145,6 +145,24 @@ def ensure_etl(
     return out
 
 
+def scheduled_gate(run_type: RunType, now: datetime, mode: str, *, scheduled: bool,
+                   today: date | None = None) -> tuple[str, str]:
+    """Whether a run (or its ETL) started at `now` should go ahead.
+
+    Adds to `schedule_check`: a scheduled run whose session is already covered by another run
+    returns ('already_done', ...), so several cron attempts per window are safe (rule 7).
+    """
+    action, why = schedule_check(run_type, now, scheduled=scheduled, today_ist=today)
+    if action != "run" or not scheduled:
+        return action, why
+    session_date = session_date_for(run_type, today or ist_date(now))
+    with session_scope() as s:
+        existing = repo.scheduled_run_exists(s, run_type, session_date, mode, now)
+    if existing:
+        return "already_done", f"{run_type} for session {session_date} already covered by {existing}"
+    return action, why
+
+
 def start_run(
     run_type: RunType,
     *,
@@ -160,18 +178,24 @@ def start_run(
     """Run the pipeline for `run_type`. `today` overrides the IST calendar date (tests, backfills).
 
     `skip_etl` analyses whatever is already in the database (e.g. after `etl run`).
-    `scheduled` (GitHub Actions cron) enforces the start deadline: a late run records
-    `missed_late` and analyses nothing (DESIGN §6 rule 2). Manual runs and `today` overrides skip it.
+    `scheduled` (GitHub Actions cron) enforces the start window: an early start returns
+    `too_early` and a start for a session another run already covers returns `already_done`
+    (neither touches anything); a late run records `missed_late` and analyses nothing
+    (DESIGN §6 rule 2). Manual runs and `today` overrides skip the window.
     """
     settings = get_settings()
     mode = mode or settings.mode
     started = now or utcnow()
     run_id = f"{(today or ist_date(started)).isoformat()}-{run_type}-{uuid.uuid4().hex[:8]}"
-    action, why = schedule_check(run_type, started, scheduled=scheduled, today_ist=today)
+    action, why = scheduled_gate(run_type, started, mode, scheduled=scheduled, today=today)
     today = today or ist_date(started)
     session_date = session_date_for(run_type, today)
     if scheduled:
         trigger = "schedule"
+
+    if action in ("too_early", "already_done"):  # nothing recorded: another attempt will run
+        log.warning("%s: %s", action, why)
+        return RunOutcome(run_id, action, session_date, [], detail=why)
 
     if action == "missed_late":
         with session_scope() as s:

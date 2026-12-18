@@ -78,3 +78,30 @@ def test_schedule_check_deadlines_holidays_and_manual_runs():
     assert schedule_check("post_close", datetime(2026, 10, 2, 14, 0, tzinfo=utc),
                           scheduled=True)[0] == "skipped_holiday"
     assert approval_close("pre_market", date(2026, 12, 11)).astimezone(utc).hour == 3  # 09:10 IST
+
+
+def test_scheduled_runs_outside_the_window_are_too_early():
+    """The starts GitHub actually gave us on 15-17 Dec 2026 (IST in comments)."""
+    from datetime import datetime, timezone
+
+    from app.calendar import schedule_check
+
+    utc = timezone.utc
+    cases = [
+        ("post_close", datetime(2026, 12, 15, 8, 43, tzinfo=utc)),   # 14:13, market still open
+        ("post_close", datetime(2026, 12, 16, 5, 3, tzinfo=utc)),    # 10:33, half-day session
+        ("post_close", datetime(2026, 12, 16, 20, 19, tzinfo=utc)),  # 01:49 on 17 Dec
+        ("pre_market", datetime(2026, 12, 15, 21, 34, tzinfo=utc)),  # 03:04 on 16 Dec
+    ]
+    for run_type, at in cases:
+        action, why = schedule_check(run_type, at, scheduled=True)
+        assert action == "too_early", (run_type, at, action)
+        assert "nothing loaded" in why
+    # Inside the windows: post_close 16:00-18:30, pre_market 06:30-08:45 IST.
+    assert schedule_check("post_close", datetime(2026, 12, 16, 10, 30, tzinfo=utc),
+                          scheduled=True)[0] == "run"  # 16:00
+    assert schedule_check("pre_market", datetime(2026, 12, 16, 1, 0, tzinfo=utc),
+                          scheduled=True)[0] == "run"  # 06:30
+    # Manual runs (workflow_dispatch, CLI) are never held back by the window.
+    assert schedule_check("post_close", datetime(2026, 12, 16, 5, 3, tzinfo=utc),
+                          scheduled=False)[0] == "run"

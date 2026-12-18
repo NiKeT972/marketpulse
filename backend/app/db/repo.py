@@ -101,6 +101,23 @@ def create_run(s: Session, **fields: Any) -> Run:
     return run
 
 
+def scheduled_run_exists(s: Session, run_type: str, session_date: date, mode: str,
+                         now: datetime, running_grace: timedelta = timedelta(minutes=90)) -> str | None:
+    """The id of a run that already covers this run type and session, if any.
+
+    Counts finished, paused and missed_late runs, and a `running` one started within
+    `running_grace` (an older `running` row is a crashed job and must not block a retry).
+    """
+    q = (select(Run.run_id, Run.status, Run.started_at)
+         .where(Run.run_type == run_type, Run.session_date == session_date, Run.mode == mode,
+                Run.status.in_(ANALYSED_STATUSES + ("missed_late", "running")))
+         .order_by(Run.started_at.desc()))
+    for run_id, status, started in s.execute(q):
+        if status != "running" or now - started < running_grace:
+            return run_id
+    return None
+
+
 def update_run(s: Session, run_id: str, **fields: Any) -> None:
     run = s.get(Run, run_id)
     if run is None:
