@@ -589,3 +589,20 @@ is idempotent and refreshes the bar and the forecast.
   resumed the run from its Postgres checkpoint: status `done`, LT `approved` with `decided_by` set.
 - Still open, not blocking: the 25 Dec holiday dry run on GitHub (passes locally); watch the
   next scheduled runs to see whether the four attempts land inside the window.
+
+## Fix: dashboard sign-in failed on Indian ISPs (18 Dec 2026)
+
+The owner's browser got `net::ERR_NAME_NOT_RESOLVED` for `<project>.supabase.co`: several Indian
+ISPs do not resolve supabase.co, so sign-in never reached Supabase (the page showed a generic
+"Sign-in failed"). The same credentials work from GitHub's runners (api-smoke).
+
+Fix: the browser now calls Supabase Auth on the site's own origin under `/sb`
+(`web/lib/authurl.ts`), and a Next.js rewrite on Vercel forwards `/sb/*` to the real
+`NEXT_PUBLIC_SUPABASE_URL` from Vercel's servers. No Vercel setting changes; CSP `connect-src 'self'`
+already covers it. `NEXT_PUBLIC_SUPABASE_PROXY=0` turns it off. The API on Render still verifies
+tokens against Supabase directly. Checked locally: a production build forwards
+`POST /sb/auth/v1/token?grant_type=password` (path, query, apikey header, body) to a mock; web tests
+7 passed, typecheck clean.
+
+Known limit: emailed magic links still point at supabase.co (Supabase writes them), so on those
+ISPs use the password sign-in.
