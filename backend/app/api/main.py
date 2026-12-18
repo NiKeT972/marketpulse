@@ -51,6 +51,10 @@ class DecisionIn(BaseModel):
     decisions: dict[str, Literal["approve", "reject"]]
 
 
+class ChatIn(BaseModel):
+    question: str = Field(min_length=1, max_length=500)
+
+
 class WatchlistEdit(BaseModel):
     symbol: str
     active: bool | None = None
@@ -68,6 +72,52 @@ def metrics(days: int = 30) -> dict:
     """Public by design (DESIGN §7): aggregate numbers only, no headlines or verdicts."""
     with session_scope() as s:
         return views.metrics(s, _mode(), days=max(1, min(days, 365)))
+
+
+@app.post("/chat")
+def chat(body: ChatIn, user: User = Depends(require_reader)) -> dict:
+    """Answer a question from stored items only, with citations (DESIGN §3 chat agent)."""
+    from app.agents import chat_agent
+    from app.embed import get_embedder
+    from app.llm_clients import build_chains
+
+    settings = get_settings()
+    chain = build_chains(settings).chat if settings.use_llm else []
+    embedder = get_embedder() if settings.api_embed else None
+    with session_scope() as s:
+        return chat_agent.answer(s, body.question, chain=chain, embedder=embedder,
+                                 user_email=user.email, mode=_mode()).as_dict()
+
+
+@app.get("/labels/next")
+def next_label(item_type: Literal["news", "filing"] = "news", skip: str = "",
+               _: User = Depends(require_owner)) -> dict:
+    """The next unlabelled stored item, without any model output (blind labelling). `skip` is a
+    comma-separated list of item ids the owner passed over in this sitting."""
+    from app import labels
+
+    skipped = [x for x in skip.split(",") if x][:200]
+    with session_scope() as s:
+        return {"item": labels.next_item(s, item_type, _mode(), skipped), "stats": labels.stats(s)}
+
+
+@app.post("/labels")
+def save_label(body: dict, user: User = Depends(require_owner)) -> dict:
+    """Save one evaluation label; the first 30 form the dev set."""
+    from pydantic import ValidationError
+
+    from app import labels
+
+    try:
+        data = labels.LabelIn.model_validate(body)
+    except ValidationError as exc:
+        raise HTTPException(422, exc.errors(include_url=False, include_context=False)) from None
+    with session_scope() as s:
+        try:
+            saved = labels.save(s, data, user.email)
+        except LookupError as exc:
+            raise HTTPException(404, str(exc)) from None
+        return {"saved": saved, "stats": labels.stats(s)}
 
 
 @app.get("/me")

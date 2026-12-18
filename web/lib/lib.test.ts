@@ -5,6 +5,7 @@ import { demoFile, filterAlerts } from "./demo.ts";
 import { istDateTime, sessionDate, hoursSince, durationSec } from "./format.ts";
 import { scale, bandPath } from "./chart.ts";
 import { authBaseUrl } from "./authurl.ts";
+import { citationHref, splitCitations } from "./chat.ts";
 
 test("brief: headings, lists, rules and inline marks", () => {
   const blocks = parseBrief("# Title\n\n## High\n- **NTPC**: _event_ seen\n- b\n---\nEducational project. Not investment advice.");
@@ -59,4 +60,13 @@ test("auth: the browser uses the site's /sb proxy unless it is turned off", () =
   assert.equal(authBaseUrl("https://mp.vercel.app/", real, "1"), "https://mp.vercel.app/sb");
   assert.equal(authBaseUrl("https://mp.vercel.app", real, "0"), real);
   assert.equal(authBaseUrl(null, real, undefined), real); // server render: no window
+});
+
+test("chat: citations become numbers, links stay http(s) or internal run pages", () => {
+  const parts = splitCitations("Flagged [verdict:r1:LT] after [news:abc] and [news:zzz].", ["verdict:r1:LT", "news:abc"]);
+  assert.deepEqual(parts, [{ text: "Flagged " }, { n: 1 }, { text: " after " }, { n: 2 }, { text: " and " }, { text: "[news:zzz]" }, { text: "." }]);
+  const base = { ticker: "LT", date: "2026-12-16", title: "t" };
+  assert.equal(citationHref({ ...base, id: "verdict:2026-12-16-post_close-949ecab6:LT", kind: "verdict", url: null }), "/runs/2026-12-16-post_close-949ecab6");
+  assert.equal(citationHref({ ...base, id: "news:a", kind: "news", url: "javascript:alert(1)" }), null);
+  assert.equal(citationHref({ ...base, id: "news:a", kind: "news", url: "https://x.com/a" }), "https://x.com/a");
 });

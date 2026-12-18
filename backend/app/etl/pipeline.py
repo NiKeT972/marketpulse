@@ -377,6 +377,22 @@ def _forecast_stage(r: _Run, tickers: list[str], session_date: date) -> None:
     r.counts["forecast"] = {"tickers": out, "seconds": round(_time.monotonic() - t0, 1)}
 
 
+# --- embeddings (Phase 7) --------------------------------------------------------------------
+
+
+def _embed_stage(r: _Run) -> None:
+    """Embed newly stored news and filings for the chat agent. A failure is recorded in the
+    counts only: it degrades chat to keyword search and never changes the ETL status."""
+    from app.embed import embed_missing
+
+    try:
+        with session_scope() as s:
+            r.counts["embedded"] = embed_missing(s)
+    except Exception as exc:  # noqa: BLE001
+        log.exception("embedding stage failed")
+        r.counts["embedded"] = {"error": f"{type(exc).__name__}: {exc}"[:300]}
+
+
 # --- orchestration ---------------------------------------------------------------------------
 
 
@@ -426,6 +442,8 @@ def run_etl(
         r.counts["clean_sessions"] = elig
     if prices_ok and run_type == "post_close":
         _forecast_stage(r, r.counts["forecast_eligible"], session_date)
+    if run_type in ("pre_market", "post_close"):
+        _embed_stage(r)
     with session_scope() as s:
         r.counts["raw_purged"] = load.purge_raw(s, now)
 

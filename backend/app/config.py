@@ -56,6 +56,14 @@ class Settings(BaseSettings):
     critic_llm_max_tickers: int = 6
     use_llm: bool = True  # False forces the rules path (tests, offline runs)
 
+    # Phase 7: embeddings (fastembed bge-small-en) and the chat agent.
+    embed_enabled: bool = True  # False: no embeddings (tests); chat falls back to keyword search
+    embed_model: str = "BAAI/bge-small-en-v1.5"
+    # The model needs ~220MB more RAM than the API itself: too much for Render's 512MB free plan.
+    # Off: the API's chat retrieves by ticker, date and keywords; ETL jobs still embed.
+    api_embed: bool = False
+    chat_daily_llm_cap: int = 15  # DESIGN §9.1: up to 15 chat questions a day on the 70B-class model
+
     @property
     def psycopg_url(self) -> str:
         """The database URL in the plain libpq form the LangGraph checkpointer expects.

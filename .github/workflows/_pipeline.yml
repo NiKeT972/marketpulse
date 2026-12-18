@@ -65,6 +65,8 @@ jobs:
           cache: pip
           cache-dependency-path: backend/pyproject.toml
       - run: pip install -e .
+      - name: Database migrations (idempotent)
+        run: python -m app.cli db upgrade
       - name: ETL (attempt 1)
         id: try1
         continue-on-error: true

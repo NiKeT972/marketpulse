@@ -1,0 +1,62 @@
+# Manual: the DESIGN §11 evaluation against the cloud database. Embeds any stored items still
+# missing a vector, then scores the analysts against the owner's labels (rules vs LLM), compares
+# the critic candidates on the dev set, runs the event study, and uploads EVALUATION.md.
+# Label at least 30 items on the dashboard's Label page first (they form the dev set).
+name: evaluate
+
+on:
+  workflow_dispatch:
+    inputs:
+      split:
+        description: "Labels to score: dev (first 30), test (the rest) or all"
+        type: choice
+        options: [all, dev, test]
+        default: all
+      llm:
+        description: "Re-run the LLM analysts on the labelled items (uses Groq tokens)"
+        type: boolean
+        default: true
+      critic:
+        description: "Compare critic models on the dev set (uses Groq tokens)"
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+env:
+  MODE: live
+  PYTHONUNBUFFERED: "1"
+  HF_HUB_DISABLE_XET: "1"
+  DATABASE_URL: ${{ secrets.DATABASE_URL }}
+  GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+  GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+  LANGSMITH_API_KEY: ${{ secrets.LANGSMITH_API_KEY }}
+  LANGSMITH_PROJECT: marketpulse
+  LLM_FLAG: ${{ inputs.llm && '--llm' || '' }}
+  CRITIC_FLAG: ${{ inputs.critic && '--critic' || '' }}
+
+jobs:
+  evaluate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: backend/pyproject.toml
+      - run: pip install -e .
+      - run: python -m app.cli db upgrade
+      - run: python -m app.cli embed backfill
+      - run: python -m app.cli eval run $LLM_FLAG $CRITIC_FLAG --split ${{ inputs.split }} --out EVALUATION.md
+      - run: cat EVALUATION.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: evaluation-${{ github.run_id }}
+          path: backend/EVALUATION.md
+          retention-days: 90

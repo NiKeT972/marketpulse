@@ -177,7 +177,7 @@ def test_dashboard_views_over_a_demo_run(api):
     assert pl["freshness"]["last_price_day"]["ACMEINFRA"] == "2026-12-03"
 
     m = api.get("/metrics").json()
-    assert m["runs"]["total"] >= 1 and m["analyst_accuracy"] is None
+    assert m["runs"]["total"] >= 1 and m["evaluation"] is None  # no eval report yet
 
 
 def test_watchlist_edit_is_owner_only(api):

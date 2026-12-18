@@ -172,7 +172,64 @@ export interface Metrics {
   tokens_per_run: number | null;
   llm_calls_per_run: number | null;
   backtest: { window_end: string | null; rows: BacktestRow[] };
-  analyst_accuracy: null | Record<string, number>;
+  evaluation: EvalReport | null;
+}
+
+export interface Citation { id: string; kind: "news" | "filing" | "verdict"; ticker: string; date: string; title: string; url: string | null }
+
+export interface ChatReply {
+  answer: string;
+  citations: Citation[];
+  method: "llm" | "rules" | "refusal" | "none";
+  model: string | null;
+  refused: boolean;
+  tickers: string[];
+  dates: string[];
+  notice: string;
+}
+
+export interface LabelItem {
+  item_type: "news" | "filing";
+  item_id: string;
+  ticker: string;
+  company: string;
+  title: string;
+  body: string | null;
+  source: string;
+  url: string | null;
+  published_at: string;
+}
+
+export interface LabelStats {
+  by_type: Record<string, { dev: number; test: number }>;
+  total: number;
+  dev_needed: number;
+  dev_size: number;
+  choices: { signal: string[]; impact: string[]; event_type: string[] };
+}
+
+export interface AnalystScores {
+  direction_accuracy: number | null;
+  impact_macro_f1: number | null;
+  impact_accuracy: number | null;
+  event_type_accuracy?: number | null;
+  tokens: number;
+}
+
+export interface AnalystEval { n: number; split: string; rules?: AnalystScores; llm?: AnalystScores; llm_minus_rules_f1?: number }
+
+export interface EvalReport {
+  created_at: string;
+  labels: LabelStats;
+  news_analyst: AnalystEval;
+  filings_analyst: AnalystEval;
+  critic_choice?: { n: number; winner: string | null; models: Record<string, { severity_macro_f1: number | null; severity_accuracy: number | null; tokens: number }> };
+  event_study: {
+    trading_days: number; needed: number; status: "ok" | "pending";
+    alerts?: Record<string, { n: number; hit_rate: number | null }>;
+    big_moves?: { n: number; missed: number; miss_rate: number | null };
+  };
+  operations: { success_rate: number | null; median_run_seconds: number | null; tokens_per_run: number | null; approvals_expired: number };
 }
 
 export interface Me { email: string; role: "owner" | "reader" }

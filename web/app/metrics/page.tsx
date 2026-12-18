@@ -2,7 +2,68 @@
 import { Status } from "@/components/Status";
 import { useApi } from "@/lib/hooks";
 import { num, pct, sessionDate } from "@/lib/format";
-import type { Metrics } from "@/lib/types";
+import type { AnalystEval, EvalReport, Metrics } from "@/lib/types";
+
+function AnalystTable({ title, a }: { title: string; a: AnalystEval }) {
+  const cols = (["rules", "llm"] as const).filter((c) => a[c]);
+  const rows: Array<[string, (x: NonNullable<AnalystEval["rules"]>) => string]> = [
+    ["Direction accuracy", (x) => pct(x.direction_accuracy)],
+    ["Impact macro-F1", (x) => num(x.impact_macro_f1, 3)],
+    ["Impact accuracy", (x) => pct(x.impact_accuracy)],
+  ];
+  if (title.startsWith("Filings")) rows.push(["Event-type accuracy", (x) => pct(x.event_type_accuracy ?? null)]);
+  return (
+    <div className="overflow-x-auto">
+      <h3 className="text-sm font-semibold text-navy-900">{title} <span className="muted">({a.n} labelled, {a.split} set)</span></h3>
+      {a.n === 0 ? <p className="muted">No labels yet.</p> : (
+        <table className="table mt-1 min-w-[360px]">
+          <thead><tr><th>Metric</th>{cols.map((c) => <th key={c} className="text-right">{c === "llm" ? "LLM" : "Rules"}</th>)}</tr></thead>
+          <tbody>{rows.map(([label, f]) => (
+            <tr key={label}><td>{label}</td>{cols.map((c) => <td key={c} className="text-right">{f(a[c]!)}</td>)}</tr>
+          ))}</tbody>
+        </table>
+      )}
+    </div>
+  );
+}
+
+function Evaluation({ e }: { e: EvalReport | null }) {
+  if (!e) return (
+    <section className="card">
+      <h2>Analyst accuracy</h2>
+      <p className="muted">Measured against the owner&apos;s labels from the Label page once the evaluation has run.</p>
+    </section>
+  );
+  const es = e.event_study;
+  return (
+    <section className="card space-y-4">
+      <div>
+        <h2>Evaluation</h2>
+        <p className="muted">Against {e.labels.total} human labels, as of {sessionDate(e.created_at.slice(0, 10))}. Every number is computed in code.</p>
+      </div>
+      <div className="grid gap-4 md:grid-cols-2">
+        <AnalystTable title="News analyst" a={e.news_analyst} />
+        <AnalystTable title="Filings analyst" a={e.filings_analyst} />
+      </div>
+      {e.critic_choice && (
+        <div>
+          <h3 className="text-sm font-semibold text-navy-900">Critic model (dev set, {e.critic_choice.n} items)</h3>
+          <p className="text-sm">Chosen: <b>{e.critic_choice.winner ?? "pending"}</b>. {Object.entries(e.critic_choice.models).map(([m, v]) => `${m}: F1 ${num(v.severity_macro_f1, 3)}, ${num(v.tokens)} tokens`).join(" · ")}</p>
+        </div>
+      )}
+      <div>
+        <h3 className="text-sm font-semibold text-navy-900">Alerts: event study</h3>
+        {es.status !== "ok" && <p className="muted">Needs {es.needed} trading days of runs; {es.trading_days} so far.</p>}
+        {es.alerts && (
+          <p className="text-sm">
+            {Object.entries(es.alerts).map(([k, v]) => `${k}: ${pct(v.hit_rate)} of ${v.n} followed by an unusual move`).join(" · ")}
+            {es.big_moves && ` · big moves without an alert: ${pct(es.big_moves.miss_rate)} of ${es.big_moves.n}`}
+          </p>
+        )}
+      </div>
+    </section>
+  );
+}
 
 function Tile({ label, value, note }: { label: string; value: string; note?: string }) {
   return (
@@ -50,10 +111,7 @@ export default function MetricsPage() {
                 </table>
               )}
             </section>
-            <section className="card">
-              <h2>Analyst accuracy</h2>
-              <p className="muted">Measured against human labels from the Label page, coming in the next phase.</p>
-            </section>
+            <Evaluation e={m.evaluation} />
           </>
         )}
       </Status>

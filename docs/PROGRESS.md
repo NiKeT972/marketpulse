@@ -32,7 +32,8 @@
 | 1 | exit check passed, awaiting review | `phase 1: ...` | rebuilt from the design; the 14 v0.1 tests don't exist |
 | 4 | exit check passed, awaiting review | `phase 4: ...` | models swapped to gpt-oss/Qwen/Gemini 3.5 (owner approved) |
 | 5 | exit check passed (18 Dec), awaiting review | `phase 5: ...` | approve over the Render API worked; scheduling fix merged (PR #4) |
-| 6 | built and tested locally; Vercel/Resend setup and exit check pending | `phase 6: ...` | dashboard, email, demo site |
+| 6 | deployed (Vercel, Render); exit check pending (phone approval + email) | `phase 6: ...` | dashboard, email, demo site |
+| 7 | code done and tested; exit check needs the owner's 30 labels + `evaluate` run | `phase 7: ...` | started before 6's exit check (owner approved, 18 Dec) |
 
 ## Phase 1: core fixes (3 Dec 2026)
 
@@ -610,3 +611,50 @@ tokens against Supabase directly. Checked locally: a production build forwards
 
 Known limit: emailed magic links still point at supabase.co (Supabase writes them), so on those
 ISPs use the password sign-in.
+
+## Phase 7 — Chat, labels, evaluation (18 Dec 2026): code done; exit check waiting on the owner
+
+Started before Phase 6's exit check, with the owner's approval ("yeaaa", 18 Dec).
+
+Built:
+- **Embeddings** (`app/embed.py`): fastembed `BAAI/bge-small-en-v1.5` (384 dims) into the existing
+  pgvector columns. The ETL embeds new headlines/filings before raw text is purged; a failure only
+  shows in `counts["embedded"]`, never fails the run. `cli embed backfill` fills old rows (idempotent).
+- **Chat agent** (`app/agents/chat_agent.py`, `POST /chat`, Ask page): finds tickers (symbol, name,
+  aliases) and dates ("10 Dec", "Dec 3rd", ISO, today/yesterday) in the question, retrieves the
+  latest verdicts for them plus the items those verdicts cite, then news/filings by cosine distance
+  (keyword fallback), top 8, demo and live never mixed. The LLM (gpt-oss-120b chain) gets the items
+  as a fenced data block, answers only from them, and must cite; citations not in the retrieved set
+  are dropped, an answer with none becomes "can't answer from stored items", and an answer drifting
+  into advice becomes the fixed refusal. Buy/sell/target questions are refused before any LLM call.
+  15 LLM answers a day, then rules answers. Every exchange is logged in `chat_log`.
+- **Labels** (`app/labels.py`, `GET /labels/next`, `POST /labels`, Label page): owner only, blind
+  (no model output shown), keyboard driven. The first 30 labels are the dev set, the rest test.
+- **Evaluation** (`app/evaluation.py`, `cli eval run`, `evaluate` workflow, Metrics page): analysts
+  vs rules on the labels (direction accuracy, impact macro-F1 and confusion, event-type accuracy for
+  filings, tokens), the critic choice on the dev set (gpt-oss-120b vs qwen3.8-27b: best severity
+  macro-F1, ties to fewer tokens), the event study (once 10 trading days of post-close runs exist),
+  ops (success rate, run time, tokens, expiries) and the forecasting table. Stored in `eval_reports`.
+- Migration `0005`: `chat_log`, `eval_reports`, and `labels.split / labelled_by / note`. The ETL
+  job now runs `db upgrade` first, so the cloud database migrates itself on the next run.
+
+Decision (no approval needed, reversible): **the API does not load the embedding model**
+(`API_EMBED=false` by default). Measured: the API process peaks at 216MB before the model and 437MB
+after it, against Render's 512MB free plan. On Render, chat retrieves by ticker, date and keywords;
+verdict retrieval (the "why was X flagged" path) is unchanged. ETL/GitHub jobs still embed.
+
+Evidence (local, live data, real Groq):
+- `pytest`: 195 passed (13 in test_phase7, including one proving the API never loads the model).
+  Web: 8 tests pass, typecheck clean, demo build ok.
+- Chat: "Why was ETERNAL flagged on 10 Dec?" and "Why was INFY flagged on 10 Dec?" answered by
+  gpt-oss-120b citing the verdict (and 2 news items for Infosys); "Should I buy TCS now?" refused;
+  "capital of France" → can't answer. Signed-in Ask and Label pages screenshotted against a local
+  API: no console errors.
+- `embed backfill`: 778 headlines and 1 filing embedded.
+- `eval run --llm --critic` on 3 throwaway labels (deleted afterwards): gpt-oss-20b analyst calls
+  ok (2,390 tokens), both critic candidates ran (2,182 vs 1,814 tokens). Numbers meaningless at n=3.
+
+Exit check, still to do (owner):
+1. Label 30 items on the Label page (dev set).
+2. Run the `evaluate` workflow; copy its EVALUATION.md (critic decision) into docs/.
+3. On the live site, ask "Why was LT flagged on 16 Dec?" (citations) and "Should I buy TCS?" (refusal).
