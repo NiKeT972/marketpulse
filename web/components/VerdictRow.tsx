@@ -22,26 +22,26 @@ export default function VerdictRow({ v, findings, evidence, open = false }: {
   const quiet = v.severity === "none";
   return (
     <details open={open} className="group border-b border-rule-soft last:border-b-0">
-      <summary className="grid grid-cols-[1fr_auto] items-center gap-x-4 gap-y-1 rounded-lg px-2 py-3 hover:bg-ground/70
-        sm:grid-cols-[7.5rem_minmax(8rem,13rem)_1fr_auto]">
+      <summary className="grid grid-cols-[1fr_auto] items-center gap-x-6 gap-y-2 rounded-xl px-3 py-5 transition-colors
+        hover:bg-ground/60 sm:grid-cols-[9rem_minmax(10rem,16rem)_1fr_auto] sm:px-4">
         <span className="flex items-center gap-2">
           <svg viewBox="0 0 12 12" className="h-3 w-3 shrink-0 text-faint transition-transform group-open:rotate-90" aria-hidden="true">
             <path d="M4 2l4 4-4 4" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
           </svg>
-          <span className={`ticker text-base ${quiet ? "text-mute" : "text-ink"}`}>{v.ticker}</span>
+          <span className={`ticker text-lg ${quiet ? "text-mute" : "text-ink"}`}>{v.ticker}</span>
         </span>
         <span className="justify-self-end sm:order-last"><SeverityBadge s={v.severity} /></span>
         <RangeGauge shock={shock} className="col-span-2 sm:col-span-1" />
-        <span className={`col-span-2 text-sm sm:col-span-1 ${quiet ? "text-mute" : "text-ink"}`}>
+        <span className={`col-span-2 text-[0.95rem] sm:col-span-1 ${quiet ? "text-mute" : "text-ink"}`}>
           {dropTicker(v.headline, v.ticker)}
           {v.already_alerted && <span className="ml-2 text-xs text-faint">already alerted</span>}
         </span>
       </summary>
 
-      <div className="grid gap-5 px-2 pb-4 pl-7 sm:grid-cols-2">
+      <div className="mx-2 mb-5 grid gap-8 rounded-xl bg-ground/70 p-5 sm:mx-4 sm:ml-10 sm:grid-cols-2 sm:p-6" style={{ boxShadow: "inset 0 1px 3px rgb(22 32 28 / 0.08)" }}>
         <div>
-          <h3 className="mb-1.5">Why</h3>
-          <ul className="space-y-1.5 text-sm">
+          <h3 className="mb-3">Why</h3>
+          <ul className="space-y-2.5 text-sm">
             {reasons.map((r, i) => (
               <li key={i} className="grid grid-cols-[4.5rem_1fr] gap-2">
                 <span className="text-mute">{agentName(r.agent)}</span>
@@ -55,9 +55,9 @@ export default function VerdictRow({ v, findings, evidence, open = false }: {
           </p>
         </div>
         <div>
-          <h3 className="mb-1.5">Evidence</h3>
+          <h3 className="mb-3">Evidence</h3>
           {v.evidence_ids.length ? (
-            <ul className="space-y-1.5">
+            <ul className="space-y-3">
               {v.evidence_ids.map((id) => <li key={id}><EvidenceLink id={id} ev={evidence[id]} /></li>)}
             </ul>
           ) : <p className="muted">No items cited.</p>}

@@ -38,14 +38,14 @@ export default function Ask() {
   };
 
   if (DEMO) return (
-    <div className="space-y-4">
+    <div className="space-y-8">
       <h1>Ask</h1>
       <Notice>The chat agent answers from stored news, filings and verdicts, with citations. It needs a signed-in reader, so it is off in this read-only demo.</Notice>
     </div>
   );
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-8">
       <h1>Ask</h1>
       <p className="muted">
         Questions about what MarketPulse flagged and why. Answers come only from stored news, NSE filings and verdicts, with links to each.

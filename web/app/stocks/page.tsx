@@ -12,7 +12,7 @@ export default function Stocks() {
   const last = new Map<string, Alert>();
   for (const a of alerts.data ?? []) if (!last.has(a.ticker)) last.set(a.ticker, a);
   return (
-    <div className="space-y-5">
+    <div className="space-y-8">
       <div>
         <h1>Stocks</h1>
         <p className="mt-1 text-sm text-ink-2">The watchlist, with each stock&apos;s most recent medium or high alert.</p>
@@ -22,13 +22,13 @@ export default function Stocks() {
           const stocks = items.filter((w) => w.kind !== "index")
             .sort((a, b) => Number(!!last.get(b.symbol)) - Number(!!last.get(a.symbol)) || a.symbol.localeCompare(b.symbol));
           return (
-            <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            <ul className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
               {stocks.map((w) => {
                 const a = last.get(w.symbol);
                 return (
                   <li key={w.symbol}>
                     <Link href={`/stocks/${w.symbol}`}
-                      className="card flex h-full flex-col text-ink no-underline transition-colors hover:border-ink-2/40 hover:no-underline">
+                      className="card lift flex h-full flex-col text-ink no-underline hover:no-underline">
                       <span className="flex items-baseline justify-between gap-2">
                         <span className="ticker text-xl">{w.symbol}</span>
                         {!w.active && <span className="text-xs text-faint">Paused</span>}

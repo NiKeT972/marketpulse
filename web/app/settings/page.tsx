@@ -21,7 +21,7 @@ export default function Settings() {
     } finally { setBusy(null); }
   };
   return (
-    <div className="space-y-4">
+    <div className="space-y-8">
       <h1>Settings</h1>
       {me && <Notice>Signed in as {me.email} ({me.role}).{!owner && " Only the owner can change the watchlist."}</Notice>}
       <section className="card overflow-x-auto">

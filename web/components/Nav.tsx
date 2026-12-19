@@ -7,7 +7,7 @@ import { useMe } from "@/lib/hooks";
 import { supabase } from "@/lib/supabase";
 
 const LINKS = [
-  ["/", "Today"], ["/runs", "Runs"], ["/stocks", "Stocks"], ["/ask", "Ask"],
+  ["/today", "Today"], ["/runs", "Runs"], ["/stocks", "Stocks"], ["/ask", "Ask"],
   ["/metrics", "Metrics"], ["/pipeline", "Pipeline"], ["/label", "Label"], ["/settings", "Settings"],
 ] as const;
 
@@ -27,7 +27,8 @@ export default function Nav() {
   const { me, signedIn } = useMe();
   const [open, setOpen] = useState(false);
   useEffect(() => setOpen(false), [path]);
-  const active = (href: string) => (href === "/" ? path === "/" : path.startsWith(href));
+  // On the private dashboard "/" is Today; on the demo it is the front page.
+  const active = (href: string) => path.startsWith(href) || (href === "/today" && path === "/" && !DEMO);
   const current = LINKS.find(([h]) => active(h))?.[1];
 
   const account = !DEMO && (signedIn ? (
@@ -41,54 +42,56 @@ export default function Nav() {
   ));
 
   return (
-    <header className="sticky top-0 z-30 border-b border-rule bg-ground/90 backdrop-blur">
-      <div className="mx-auto flex h-14 max-w-6xl items-center gap-6 px-4 sm:px-6">
-        <Link href="/" className="flex items-center gap-2 text-ink no-underline hover:no-underline">
-          <Mark className="h-4 w-7 text-ink" />
-          <span className="ticker text-lg">MarketPulse</span>
-          {DEMO && <span className="rounded-full bg-pine-wash px-2 py-0.5 text-xs font-medium text-pine">Demo</span>}
-        </Link>
+    <header className="sticky top-0 z-30 px-3 pt-3 sm:px-6 sm:pt-4">
+      <div className="mx-auto max-w-6xl rounded-2xl border border-white/70 bg-surface/85 backdrop-blur-md"
+        style={{ boxShadow: "var(--shadow-2)" }}>
+        <div className="flex h-14 items-center gap-6 px-4 sm:h-16 sm:px-5">
+          <Link href="/" className="flex items-center gap-2.5 text-ink no-underline hover:no-underline">
+            <Mark className="h-4 w-7 text-ink" />
+            <span className="ticker text-lg sm:text-xl">MarketPulse</span>
+            {DEMO && <span className="rounded-full bg-pine-wash px-2 py-0.5 text-xs font-medium text-pine">Demo</span>}
+          </Link>
 
-        <nav aria-label="Main" className="hidden flex-1 items-center gap-1 lg:flex">
-          {LINKS.map(([href, label]) => (
-            <Link key={href} href={href} aria-current={active(href) ? "page" : undefined}
-              className={`rounded-lg px-2.5 py-1.5 text-sm no-underline hover:bg-sunk hover:no-underline ${
-                active(href) ? "bg-surface font-medium text-ink shadow-[inset_0_0_0_1px_var(--color-rule)]" : "text-ink-2"}`}>
-              {label}
-            </Link>
-          ))}
-        </nav>
-        <div className="ml-auto hidden lg:block">{account}</div>
-
-        <button className="ml-auto flex min-h-10 items-center gap-2 rounded-lg px-2 text-sm font-medium text-ink lg:hidden"
-          aria-expanded={open} aria-controls="mobile-nav" onClick={() => setOpen((o) => !o)}>
-          {current && <span className="text-mute">{current}</span>}
-          <svg viewBox="0 0 20 20" className="h-5 w-5" aria-hidden="true">
-            {open
-              ? <path d="M5 5l10 10M15 5L5 15" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
-              : <path d="M3 6h14M3 10h14M3 14h14" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />}
-          </svg>
-          <span className="sr-only">{open ? "Close menu" : "Open menu"}</span>
-        </button>
-      </div>
-
-      {open && (
-        <div id="mobile-nav" className="border-t border-rule bg-surface lg:hidden">
-          <nav aria-label="Main" className="mx-auto grid max-w-6xl grid-cols-2 gap-1 p-3 sm:grid-cols-4">
+          <nav aria-label="Main" className="hidden flex-1 items-center gap-0.5 lg:flex">
             {LINKS.map(([href, label]) => (
               <Link key={href} href={href} aria-current={active(href) ? "page" : undefined}
-                className={`rounded-lg px-3 py-3 text-base no-underline hover:no-underline ${
-                  active(href) ? "bg-ink text-white" : "text-ink hover:bg-ground"}`}>
+                className={`rounded-xl px-3 py-2 text-sm no-underline transition-colors hover:no-underline ${
+                  active(href) ? "bg-ink font-medium text-white" : "text-ink-2 hover:bg-ground"}`}>
                 {label}
               </Link>
             ))}
           </nav>
-          {account && <div className="border-t border-rule px-4 py-3">{account}</div>}
-        </div>
-      )}
+          <div className="ml-auto hidden lg:block">{account}</div>
 
-      {DEMO && (
-        <p className="border-t border-rule bg-pine-wash px-4 py-1.5 text-center text-xs text-pine">
+          <button className="ml-auto flex min-h-10 items-center gap-2 rounded-xl px-2 text-sm font-medium text-ink lg:hidden"
+            aria-expanded={open} aria-controls="mobile-nav" onClick={() => setOpen((o) => !o)}>
+            {current && <span className="text-mute">{current}</span>}
+            <svg viewBox="0 0 20 20" className="h-5 w-5" aria-hidden="true">
+              {open
+                ? <path d="M5 5l10 10M15 5L5 15" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+                : <path d="M3 6h14M3 10h14M3 14h14" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />}
+            </svg>
+            <span className="sr-only">{open ? "Close menu" : "Open menu"}</span>
+          </button>
+        </div>
+
+        {open && (
+          <div id="mobile-nav" className="border-t border-rule-soft lg:hidden">
+            <nav aria-label="Main" className="grid grid-cols-2 gap-1.5 p-3 sm:grid-cols-4">
+              {LINKS.map(([href, label]) => (
+                <Link key={href} href={href} aria-current={active(href) ? "page" : undefined}
+                  className={`rounded-xl px-4 py-3 text-base no-underline hover:no-underline ${
+                    active(href) ? "bg-ink text-white" : "bg-ground/70 text-ink hover:bg-ground"}`}>
+                  {label}
+                </Link>
+              ))}
+            </nav>
+            {account && <div className="border-t border-rule-soft px-4 py-3">{account}</div>}
+          </div>
+        )}
+      </div>
+      {DEMO && path !== "/" && (
+        <p className="mx-auto mt-2 max-w-6xl text-center text-xs text-mute">
           Demo: four fictional companies and made-up news. Nothing here is a real stock.
         </p>
       )}

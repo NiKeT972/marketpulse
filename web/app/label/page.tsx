@@ -78,10 +78,10 @@ export default function Label() {
     return () => window.removeEventListener("keydown", onKey);
   }, [owner, busy, save, pass]);
 
-  if (DEMO) return <div className="space-y-4"><h1>Label</h1><Notice>Labelling builds the evaluation set and is owner-only, so it is off in this demo.</Notice></div>;
-  if (!ready) return <div className="space-y-4"><h1>Label</h1><Notice>Loading…</Notice></div>;
+  if (DEMO) return <div className="space-y-8"><h1>Label</h1><Notice>Labelling builds the evaluation set and is owner-only, so it is off in this demo.</Notice></div>;
+  if (!ready) return <div className="space-y-8"><h1>Label</h1><Notice>Loading…</Notice></div>;
   if (!owner) return (
-    <div className="space-y-4"><h1>Label</h1>
+    <div className="space-y-8"><h1>Label</h1>
       <Notice>{me ? "Only the owner labels items." : <>Please <Link href="/login" className="underline">sign in</Link> as the owner.</>}</Notice>
     </div>
   );
@@ -89,7 +89,7 @@ export default function Label() {
   const st = data?.stats;
   const item = data?.item;
   return (
-    <div className="space-y-4">
+    <div className="space-y-8">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h1>Label</h1>
         {st && <span className="muted">

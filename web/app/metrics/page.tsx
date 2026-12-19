@@ -78,7 +78,7 @@ function Tile({ label, value, note }: { label: string; value: string; note?: str
 export default function MetricsPage() {
   const res = useApi<Metrics>("/metrics?days=30");
   return (
-    <div className="space-y-4">
+    <div className="space-y-8">
       <h1>Metrics</h1>
       <Status res={res}>
         {(m) => (

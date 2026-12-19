@@ -29,7 +29,7 @@ function Detail({ d, isOwner, reload }: { d: RunDetail; isOwner: boolean; reload
   const pending = d.verdicts.filter((v) => v.approval === "pending");
   const rows = [...d.verdicts].sort((a, b) => (RANK[a.severity] ?? 9) - (RANK[b.severity] ?? 9) || a.ticker.localeCompare(b.ticker));
   return (
-    <div className="space-y-5">
+    <div className="space-y-8 sm:space-y-10">
       <div>
         <Link href="/runs" className="text-sm">All runs</Link>
         <h1 className="mt-1">{runLabel(d.run_type)}, {sessionDate(d.session_date)}</h1>
@@ -47,12 +47,12 @@ function Detail({ d, isOwner, reload }: { d: RunDetail; isOwner: boolean; reload
         <Approvals runId={d.run_id} pending={pending} isOwner={isOwner} onDone={reload} closesAt={CLOSES[d.run_type]} />
       )}
 
-      <section className="card p-0 sm:p-0">
-        <div className="px-4 pt-4 sm:px-5">
+      <section className="card-raised p-0 sm:p-0">
+        <div className="px-5 pt-6 sm:px-7 sm:pt-7">
           <h2>Verdicts</h2>
           <p className="muted">The critic&apos;s call on each stock. Open one for the reasons and the evidence.</p>
         </div>
-        <div className="mt-2 px-2 pb-2 sm:px-3">
+        <div className="mt-3 px-2 pb-3 sm:px-3">
           {rows.map((v, i) => (
             <VerdictRow key={v.ticker} v={v} findings={d.findings} evidence={d.evidence} open={i === 0 && v.severity === "high"} />
           ))}

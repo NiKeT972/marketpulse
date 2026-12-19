@@ -55,7 +55,7 @@ function DqGrid({ rows }: { rows: DqRow[] }) {
 export default function PipelinePage() {
   const res = useApi<Pipeline>("/pipeline?limit=10");
   return (
-    <div className="space-y-5">
+    <div className="space-y-8">
       <div>
         <h1>Pipeline</h1>
         <p className="mt-1 text-sm text-ink-2">How fresh the data is, and whether it passed the quality checks before any analyst saw it.</p>

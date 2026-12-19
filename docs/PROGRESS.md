@@ -756,3 +756,17 @@ Owner asked to improve the UI/UX, colours, layout and usability.
   skeleton loading, visible keyboard focus, reduced motion respected.
 - Checked: 10 pages × desktop and iPhone 13 screenshots, no console errors; web tests 11 pass,
   typecheck clean, demo build ok.
+
+### Front page and depth pass (19 Dec 2026)
+
+Owner feedback: "make it better, more 3D, dynamic and spaced out", and wanted a proper website.
+
+- Demo site `/` is now a front page: pitch, a 3D tilted stack of gauge cards (the fictional demo
+  stocks, as the 3 Dec run saw them), "what happens at 16:47" in five steps, real results (35
+  labels: 77% vs 60% direction, 0.47 vs 0.24 impact F1; the backtest table), guardrails, and links
+  to the demo and the code. Today moved to `/today`; the private dashboard's `/` is still Today.
+- Depth: floating header, three elevation levels, raised panels, tactile buttons, recessed detail
+  trays, rows that lift on hover. Gauges look like an instrument (sunken track, raised band, glossy
+  dot) and the dot travels from zero to the day's move. Reduced motion turns all of it off.
+- More space: larger headings, taller rows, wider gaps between sections.
+- Checked: 11 pages × desktop and iPhone 13, no console errors, no sideways scroll on the phone.
