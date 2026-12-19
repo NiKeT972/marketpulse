@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
-import { analyse, parseYahooChart, REAL_WATCHLIST, type StockStat } from "@/lib/market";
+import { analyse, parseYahooChart, NIFTY50, type Listing, type StockStat } from "@/lib/market";
 
-// Real end-of-day prices for the watchlist, fetched server-side from Yahoo Finance and cached for
+// Real end-of-day prices for the NIFTY 50, fetched server-side from Yahoo Finance and cached for
 // 30 minutes. Only prices and computed ranges are returned: no AI verdicts or alerts on real stocks
 // leave the private dashboard (DESIGN §9.4).
 export const revalidate = 1800;
@@ -26,13 +26,21 @@ async function fetchOne(symbol: string): Promise<{ closes: number[]; days: strin
   return null;
 }
 
+const BATCH = 10; // be gentle with Yahoo: ten requests at a time, not fifty
+
+async function statFor(w: Listing): Promise<StockStat | null> {
+  const d = await fetchOne(w.symbol);
+  const s = d ? analyse(w.symbol, w.name, d.closes, d.days) : null;
+  return s ? { ...s, sector: w.sector, ai: Boolean(w.ai) } : null;
+}
+
 export async function GET() {
-  const results = await Promise.all(REAL_WATCHLIST.map(async (w) => {
-    const d = await fetchOne(w.symbol);
-    return d ? analyse(w.symbol, w.name, d.closes, d.days) : null;
-  }));
+  const results: (StockStat | null)[] = [];
+  for (let i = 0; i < NIFTY50.length; i += BATCH) {
+    results.push(...(await Promise.all(NIFTY50.slice(i, i + BATCH).map(statFor))));
+  }
   const stocks = results.filter((s): s is StockStat => s !== null).sort((a, b) => b.ratio - a.ratio);
-  const missing = REAL_WATCHLIST.map((w) => w.symbol).filter((s) => !stocks.some((x) => x.symbol === s));
+  const missing = NIFTY50.map((w) => w.symbol).filter((s) => !stocks.some((x) => x.symbol === s));
   return NextResponse.json(
     { source: "Yahoo Finance", fetchedAt: new Date().toISOString(), stocks, missing },
     { headers: { "Cache-Control": "public, s-maxage=1800, stale-while-revalidate=3600" } },

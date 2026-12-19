@@ -7,7 +7,7 @@ import { scale, bandPath } from "./chart.ts";
 import { authBaseUrl } from "./authurl.ts";
 import { citationHref, splitCitations } from "./chat.ts";
 import { parseShock, parseRationale, gaugePosition, shockFor } from "./insight.ts";
-import { analyse, ewmaSigmas, parseYahooChart } from "./market.ts";
+import { analyse, ewmaSigmas, parseYahooChart, filterStocks, NIFTY50, REAL_WATCHLIST, SECTORS, type StockStat } from "./market.ts";
 
 test("brief: headings, lists, rules and inline marks", () => {
   const blocks = parseBrief("# Title\n\n## High\n- **NTPC**: _event_ seen\n- b\n---\nEducational project. Not investment advice.");
@@ -123,4 +123,24 @@ test("market: Yahoo chart parsing skips null closes and dates in IST", () => {
   const p = parseYahooChart({ chart: { result: [{ timestamp: [1797588560, 1797674960], indicators: { quote: [{ close: [1246, null] }] } }] } });
   assert.deepEqual(p, { closes: [1246], days: ["2026-12-18"] });
   assert.equal(parseYahooChart({}), null);
+});
+
+test("market: NIFTY 50 list is complete, unique, and marks the 15 AI-monitored stocks", () => {
+  assert.equal(NIFTY50.length, 50);
+  assert.equal(new Set(NIFTY50.map((s) => s.symbol)).size, 50);
+  assert.deepEqual(REAL_WATCHLIST.map((s) => s.symbol).sort(), [
+    "ADANIENT", "BHARTIARTL", "ETERNAL", "HDFCBANK", "ICICIBANK", "INFY", "ITC", "LT", "MARUTI", "NTPC",
+    "RELIANCE", "SBIN", "SUNPHARMA", "TCS", "TMPV"]);
+  assert.ok(SECTORS.includes("Banks") && SECTORS.includes("IT"));
+  assert.ok(NIFTY50.every((s) => SECTORS.includes(s.sector)));
+});
+
+test("market: board filter by text, sector and AI-monitored", () => {
+  const mk = (symbol: string, name: string, sector: string, ai = false) => ({ symbol, name, sector, ai } as StockStat);
+  const all = [mk("INFY", "Infosys", "IT", true), mk("WIPRO", "Wipro", "IT"), mk("HDFCBANK", "HDFC Bank", "Banks", true), mk("HDFCLIFE", "HDFC Life", "Financial services")];
+  assert.deepEqual(filterStocks(all, " hdfc ", null, false).map((s) => s.symbol), ["HDFCBANK", "HDFCLIFE"]);
+  assert.deepEqual(filterStocks(all, "infosys", null, false).map((s) => s.symbol), ["INFY"]);
+  assert.deepEqual(filterStocks(all, "", "IT", false).map((s) => s.symbol), ["INFY", "WIPRO"]);
+  assert.deepEqual(filterStocks(all, "", null, true).map((s) => s.symbol), ["INFY", "HDFCBANK"]);
+  assert.equal(filterStocks(all, "zzz", null, false).length, 0);
 });
