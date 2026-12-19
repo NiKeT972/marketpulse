@@ -154,16 +154,16 @@ test("market: sectorOf and the monitored cap", () => {
 });
 
 test("pipeline: public metrics are trimmed to totals", () => {
-  const s = parseMetrics({ runs: { total: 24, success_rate: 0.958 }, latest_run: {
+  const s = parseMetrics({ runs: { total: 24, success_rate: 0.5, by_status: { done: 9, paused: 1, missed_late: 8, failed: 2 } }, latest_run: {
     run_type: "post_close", session_date: "2026-12-18", started_at: "2026-12-18T11:17:00+00:00", status: "done",
     stocks_analysed: 15, flagged: 2, llm_calls: 31 } });
   assert.equal(s.live, true);
   assert.deepEqual(s.lastRun, { runType: "post_close", sessionDate: "2026-12-18", startedAt: "2026-12-18T11:17:00+00:00",
     status: "done", stocksAnalysed: 15, flagged: 2 });
   assert.equal(s.runs30d, 24);
-  assert.equal(s.successRate, 0.958);
+  assert.equal(s.completed30d, 10); // done + paused; skipped or failed runs are not counted
   const empty = parseMetrics({ runs: {}, latest_run: null });
   assert.equal(empty.lastRun, null);
-  assert.equal(empty.successRate, null);
+  assert.equal(empty.completed30d, null);
   assert.equal(parseMetrics(null).runs30d, null);
 });

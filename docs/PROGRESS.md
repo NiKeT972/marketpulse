@@ -825,6 +825,8 @@ Owner asked for the project to be about real companies, using Yahoo Finance. Don
   flagged (medium or high). Totals only, never tickers or verdicts (test asserts no ticker leaks).
 - Public front page: "The real pipeline, running" panel from a new `/api/pipeline-status` route
   (Vercel server, cached 10 min, refreshed in the background with a 50 s wait for Render to wake).
+  It shows a count of completed runs, not a success rate: GitHub cron starts that arrive after
+  their window are skipped on purpose (`missed_late`), which a percentage would misreport.
   If the API cannot be reached it says "Status unavailable" rather than inventing numbers.
 - Wording: "Open the interactive demo" → "Walk through a full run"; the nav badge "Demo" →
   "Walkthrough". The four companies stay clearly labelled fictional.

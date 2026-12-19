@@ -8,16 +8,15 @@ export default function LivePipeline() {
   const [s, setS] = useState<PipelineStatus | null>(null);
   useEffect(() => {
     fetch("/api/pipeline-status", { cache: "no-cache" }).then((r) => (r.ok ? r.json() : null))
-      .then((x) => setS(x ?? { live: false, lastRun: null, runs30d: null, successRate: null }))
-      .catch(() => setS({ live: false, lastRun: null, runs30d: null, successRate: null }));
+      .then((x) => setS(x ?? { live: false, lastRun: null, runs30d: null, completed30d: null }))
+      .catch(() => setS({ live: false, lastRun: null, runs30d: null, completed30d: null }));
   }, []);
   const lr = s?.lastRun;
   const stats: [string, string][] = lr ? [
     ["Last run", `${lr.runType === "pre_market" ? "Pre-market" : "Post-close"}, ${lr.sessionDate ? sessionDate(lr.sessionDate) : "—"}`],
     ["Stocks analysed", String(lr.stocksAnalysed)],
     ["Flagged for review", String(lr.flagged)],
-    ["Runs in 30 days", s?.runs30d != null ? String(s.runs30d) : "—"],
-    ["Completed", s?.successRate != null ? `${Math.round(s.successRate * 100)}%` : "—"],
+    ["Runs completed, 30 days", s?.completed30d != null ? String(s.completed30d) : "—"],
   ] : [];
   return (
     <section aria-labelledby="live-pipeline" className="card-raised">
@@ -33,11 +32,11 @@ export default function LivePipeline() {
         MarketPulse runs on real NSE stocks twice every trading day. Its alerts stay private, so only totals are shown here.
       </p>
       {s === null ? (
-        <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-5" aria-busy="true">
-          {Array.from({ length: 5 }, (_, i) => <div key={i} className="h-16 animate-pulse rounded-xl bg-sunk" />)}
+        <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-4" aria-busy="true">
+          {Array.from({ length: 4 }, (_, i) => <div key={i} className="h-16 animate-pulse rounded-xl bg-sunk" />)}
         </div>
       ) : lr ? (
-        <dl className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-5">
+        <dl className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-4">
           {stats.map(([k, v]) => (
             <div key={k} className="rounded-xl border border-rule bg-surface px-4 py-3">
               <dt className="text-xs text-mute">{k}</dt>

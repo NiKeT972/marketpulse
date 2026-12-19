@@ -5,10 +5,12 @@ export interface PipelineStatus {
   lastRun: { runType: string; sessionDate: string | null; startedAt: string | null; status: string;
              stocksAnalysed: number; flagged: number } | null;
   runs30d: number | null;
-  successRate: number | null;    // 0..1
+  completed30d: number | null;   // runs that finished their analysis (done, paused or expired)
 }
 
-export const OFFLINE: PipelineStatus = { live: false, lastRun: null, runs30d: null, successRate: null };
+export const OFFLINE: PipelineStatus = { live: false, lastRun: null, runs30d: null, completed30d: null };
+
+const COMPLETED = ["done", "paused", "expired"];
 
 const num = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
 const str = (v: unknown): string | null => (typeof v === "string" ? v : null);
@@ -25,6 +27,7 @@ export function parseMetrics(json: unknown): PipelineStatus {
       status: str(lr.status) ?? "done", stocksAnalysed: num(lr.stocks_analysed) ?? 0, flagged: num(lr.flagged) ?? 0,
     } : null,
     runs30d: num(runs.total),
-    successRate: num(runs.success_rate),
+    completed30d: runs.by_status && typeof runs.by_status === "object"
+      ? COMPLETED.reduce((n, k) => n + (num((runs.by_status as Record<string, unknown>)[k]) ?? 0), 0) : null,
   };
 }
