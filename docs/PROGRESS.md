@@ -788,3 +788,16 @@ Owner asked for the project to be about real companies, using Yahoo Finance. Don
   the interactive demo (rule 10: no invented news about real firms).
 - Checked locally against Yahoo: all 15 stocks for 18 Dec; Sun Pharma +4.6% = 2.8σ (the live
   18 Dec run also flagged SUNPHARMA medium).
+
+### NIFTY 50 on the public board (19 Dec 2026)
+
+- The public front page now covers all NIFTY 50 stocks, with prices and computed ranges only. The AI
+  pipeline still monitors the same 15 stocks; those carry an "AI-monitored" badge, and their AI
+  verdicts stay on the private dashboard (DESIGN §9.4).
+- `web/lib/market.ts`: the `NIFTY50` list (symbol, name, sector, `ai` flag); `REAL_WATCHLIST` is
+  derived from it. Every symbol was checked against Yahoo Finance on 19 Dec.
+- `/api/market` fetches in batches of 10 to go easy on Yahoo, still cached for 30 min.
+- Board: search by name or symbol, sector chips, an "Only the 15 AI-monitored" toggle, a count of
+  stocks outside their range, and the first 12 cards with "Show all 50". Phone: no horizontal scroll.
+- Tests: 16 web tests pass (new: list integrity, filter). Checked locally: all 50 returned for
+  18 Dec. Cipla +4.5% = 4.4σ and Sun Pharma +4.6% = 2.8σ were the only moves outside their range.

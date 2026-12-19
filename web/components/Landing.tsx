@@ -46,7 +46,7 @@ export default function Landing() {
             <Link href="/today" className="btn-primary px-6 text-base">Open the interactive demo</Link>
             <a href={REPO} className="btn-ghost px-6 text-base" target="_blank" rel="noopener noreferrer">View the code</a>
           </div>
-          <p className="mt-5 max-w-xl text-sm text-mute">Live prices for the 15 real stocks it watches. The interactive demo replays a full run on four fictional companies, because publishing AI alerts on real stocks would cross into advice. Educational project. Not investment advice.</p>
+          <p className="mt-5 max-w-xl text-sm text-mute">Live prices and ranges for all NIFTY 50 stocks below. The interactive demo replays a full run on four fictional companies, because publishing AI alerts on real stocks would cross into advice. Educational project. Not investment advice.</p>
         </div>
 
         <HeroStack />
@@ -54,10 +54,11 @@ export default function Landing() {
 
       {/* Real stocks, live from Yahoo Finance */}
       <section id="market">
-        <h2 className="font-cond text-3xl font-semibold tracking-tight">The 15 NSE stocks it watches, live</h2>
+        <h2 className="font-cond text-3xl font-semibold tracking-tight">The NIFTY 50, live</h2>
         <p className="mt-3 max-w-2xl text-ink-2">
-          Real end-of-day prices from Yahoo Finance. Each gauge shows the last day&apos;s move against the range
-          MarketPulse expected from earlier days. Moves outside it are what the private dashboard investigates.
+          Real end-of-day prices from Yahoo Finance for India&apos;s 50 largest companies. Each gauge shows the last
+          day&apos;s move against the range MarketPulse expected from earlier days. Search, filter by sector, or pick the
+          15 AI-monitored stocks: for those, moves outside the range are what the private pipeline investigates.
         </p>
         <div className="mt-10"><MarketGrid /></div>
       </section>
