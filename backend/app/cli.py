@@ -190,7 +190,10 @@ def _eval(a: argparse.Namespace) -> int:
     analyst: list = []
     candidates = None
     if a.llm or a.critic:
-        ch = build_chains(settings)
+        # Run budgets are sized for one pipeline run; scoring every label needs its own.
+        b = settings.budget_eval_tokens
+        ch = build_chains(settings.model_copy(update={
+            "budget_analyst_tokens": b, "budget_critic_tokens": b, "budget_overflow_tokens": b}))
         analyst = ch.analyst
         if a.critic:
             candidates = {m: [c for c in ch.critic if c.name == m] for m in (MODEL_CRITIC, MODEL_OVERFLOW)}

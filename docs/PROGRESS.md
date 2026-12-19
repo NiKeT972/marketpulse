@@ -658,3 +658,30 @@ Exit check, still to do (owner):
 1. Label 30 items on the Label page (dev set).
 2. Run the `evaluate` workflow; copy its EVALUATION.md (critic decision) into docs/.
 3. On the live site, ask "Why was LT flagged on 16 Dec?" (citations) and "Should I buy TCS?" (refusal).
+
+## Phase 6/7 cloud checks (19 Dec 2026)
+
+- PR #6 (external-timer dispatch + Phase 7) merged into `main`.
+- `run-post-close` manual, date 2026-12-18: the ETL job applied migration `0004 -> 0005` on Supabase,
+  embedded the new headlines, ETL ok. Run `2026-12-18-post_close-ca28bf1b` done: 6 medium, 8 low,
+  no HIGH, so no approval pause. 22 LLM calls, 0 failed (gpt-oss-20b 16 / 22.5K tokens,
+  gpt-oss-120b 6 / 5.2K).
+- **Email half of the Phase 6 exit check passed:** the owner received the brief
+  "MarketPulse · post-close · 18 Dec · 6 medium" from Resend's test sender, with evidence IDs and
+  method/model per alert. Still open: approving a HIGH alert from the phone (needs a HIGH day).
+- `expire-approvals` (scheduled 20:02 IST, started 00:41 IST by GitHub) failed on five 502s from a
+  sleeping Render service within 80 s. No run was paused, so nothing was missed. curl now retries
+  8 times, 30 s apart.
+
+### First cloud evaluation (19 Dec 2026): critic choice invalid, fixed
+
+`evaluate` #1 on 35 owner labels (30 dev): news analyst LLM vs rules: direction accuracy 77.1% vs
+60.0%, impact macro-F1 0.470 vs 0.241 (n=35, gpt-oss-20b, 27.7K tokens). **The critic comparison was
+not valid:** `eval run` used the pipeline's per-run budgets (analyst 30K, critic 15K). Scoring the 35
+labels spent the analyst budget, so the comparison's own analyst calls fell back to rules, then the
+critic budget ran out (10 / 15 failed calls), and both candidates tied at 0.463, so "qwen wins on
+tokens" was an artefact. Fix: `eval run` gets its own budget (`BUDGET_EVAL_TOKENS`, 400K per model),
+the comparison reuses the analyst findings instead of calling again, and a comparison with any
+rules-fallback finding or failed call reports **inconclusive** instead of a winner (test added).
+Ops now also shows success among runs GitHub started inside their window (8 of 17 were
+`missed_late`, a scheduler problem, not a pipeline failure).

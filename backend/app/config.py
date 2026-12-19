@@ -54,6 +54,7 @@ class Settings(BaseSettings):
     budget_critic_tokens: int = 15_000
     budget_overflow_tokens: int = 30_000
     critic_llm_max_tickers: int = 6
+    budget_eval_tokens: int = 400_000  # per model for `eval run`: one call per labelled item
     use_llm: bool = True  # False forces the rules path (tests, offline runs)
 
     # Phase 7: embeddings (fastembed bge-small-en) and the chat agent.
