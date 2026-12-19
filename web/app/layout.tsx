@@ -2,6 +2,8 @@ import type { Metadata, Viewport } from "next";
 import { IBM_Plex_Sans, IBM_Plex_Sans_Condensed } from "next/font/google";
 import "./globals.css";
 import Nav from "@/components/Nav";
+import { DEMO } from "@/lib/api";
+import { DASHBOARD_URL, PUBLIC_URL } from "@/lib/sites";
 
 const plex = IBM_Plex_Sans({ subsets: ["latin"], weight: ["400", "500", "600"], variable: "--font-plex", display: "swap" });
 const plexCond = IBM_Plex_Sans_Condensed({ subsets: ["latin"], weight: ["500", "600"], variable: "--font-plex-cond", display: "swap" });
@@ -24,6 +26,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           <div className="mx-auto flex max-w-6xl flex-col gap-1 px-4 py-5 text-xs text-mute sm:flex-row sm:justify-between sm:px-6">
             <p className="font-medium text-ink-2">Educational project. Not investment advice.</p>
             <p>Flags news, filings and unusual moves. Never recommends buying or selling. Times are IST.</p>
+            {DEMO
+              ? <a href={`${DASHBOARD_URL}/login`} className="text-mute">Owner sign-in →</a>
+              : <a href={PUBLIC_URL} className="text-mute">Public site →</a>}
           </div>
         </footer>
       </body>

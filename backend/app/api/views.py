@@ -271,7 +271,24 @@ def metrics(s: Session, mode: str, days: int = 30) -> dict[str, Any]:
         if finished else None,
         "backtest": {"window_end": _iso(latest_window), "rows": table},
         "evaluation": _latest_eval(s, mode),
+        "latest_run": _latest_run(s, mode),
     }
+
+
+def _latest_run(s: Session, mode: str) -> dict[str, Any] | None:
+    """The newest finished run as totals only: no tickers, headlines or verdicts (DESIGN §9.4)."""
+    # A paused run has finished its analysis and is only waiting at the approval gate.
+    r = s.scalar(select(Run).where(_mode_filter(mode), Run.status.in_(("done", "expired", "paused")))
+                 .order_by(Run.started_at.desc()).limit(1))
+    if r is None:
+        return None
+    sev = dict(s.execute(select(VerdictRow.severity, func.count()).where(VerdictRow.run_id == r.run_id)
+                         .group_by(VerdictRow.severity)).all())
+    return {"run_type": r.run_type, "session_date": _iso(r.session_date),
+            "started_at": _iso(r.started_at), "status": r.status,
+            "stocks_analysed": sum(sev.values()),
+            "flagged": sum(n for k, n in sev.items() if k in ("medium", "high")),
+            "llm_calls": r.llm_calls}
 
 
 def _latest_eval(s: Session, mode: str) -> dict[str, Any] | None:

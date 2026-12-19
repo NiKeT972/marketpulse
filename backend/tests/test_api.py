@@ -178,6 +178,11 @@ def test_dashboard_views_over_a_demo_run(api):
 
     m = api.get("/metrics").json()
     assert m["runs"]["total"] >= 1 and m["evaluation"] is None  # no eval report yet
+    lr = m["latest_run"]  # public: totals only, no tickers or verdict text (DESIGN §9.4)
+    assert lr["session_date"] == "2026-12-03" and lr["stocks_analysed"] == 4 and lr["flagged"] >= 1
+    assert set(lr) == {"run_type", "session_date", "started_at", "status", "stocks_analysed",
+                       "flagged", "llm_calls"}
+    assert not any(t in str(lr) for t in ("ACMEINFRA", "BHARATFIN", "ZENFOODS", "VAYUMOTORS"))
 
 
 def test_watchlist_edit_is_owner_only(api):

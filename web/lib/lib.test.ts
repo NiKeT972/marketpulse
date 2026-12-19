@@ -7,6 +7,7 @@ import { scale, bandPath } from "./chart.ts";
 import { authBaseUrl } from "./authurl.ts";
 import { citationHref, splitCitations } from "./chat.ts";
 import { parseShock, parseRationale, gaugePosition, shockFor } from "./insight.ts";
+import { parseMetrics } from "./pipeline.ts";
 import { analyse, ewmaSigmas, parseYahooChart, filterStocks, NIFTY50, REAL_WATCHLIST, SECTORS, MAX_MONITORED, sectorOf, type StockStat } from "./market.ts";
 
 test("brief: headings, lists, rules and inline marks", () => {
@@ -150,4 +151,19 @@ test("market: sectorOf and the monitored cap", () => {
   assert.equal(sectorOf("NOPE"), undefined);
   assert.equal(MAX_MONITORED, 15);
   assert.ok(REAL_WATCHLIST.length <= MAX_MONITORED);
+});
+
+test("pipeline: public metrics are trimmed to totals", () => {
+  const s = parseMetrics({ runs: { total: 24, success_rate: 0.5, by_status: { done: 9, paused: 1, missed_late: 8, failed: 2 } }, latest_run: {
+    run_type: "post_close", session_date: "2026-12-18", started_at: "2026-12-18T11:17:00+00:00", status: "done",
+    stocks_analysed: 15, flagged: 2, llm_calls: 31 } });
+  assert.equal(s.live, true);
+  assert.deepEqual(s.lastRun, { runType: "post_close", sessionDate: "2026-12-18", startedAt: "2026-12-18T11:17:00+00:00",
+    status: "done", stocksAnalysed: 15, flagged: 2 });
+  assert.equal(s.runs30d, 24);
+  assert.equal(s.completed30d, 10); // done + paused; skipped or failed runs are not counted
+  const empty = parseMetrics({ runs: {}, latest_run: null });
+  assert.equal(empty.lastRun, null);
+  assert.equal(empty.completed30d, null);
+  assert.equal(parseMetrics(null).runs30d, null);
 });
