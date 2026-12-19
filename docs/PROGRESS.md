@@ -833,3 +833,25 @@ Owner asked for the project to be about real companies, using Yahoo Finance. Don
 - Footer: the public site links "Owner sign-in →" to the dashboard's login; the dashboard links
   "Public site →". URLs live in `web/lib/sites.ts` (env-overridable).
 - Tests: 199 backend, 18 web.
+
+### Reliability and reach (19 Dec 2026)
+
+- Watchdog: `app/watchdog.py` + `cli watchdog` + `.github/workflows/watchdog.yml` (09:37 and
+  19:37 IST, weekdays). A session with no done/paused/expired run emails the owner once per check,
+  listing the attempts (e.g. "2× missed late"); holidays and weekends are skipped. Tests: 5.
+- Bug fixed: `seed watchlist` upserted, so running it (e.g. the setup-database workflow) would have
+  reset the owner's monitored stocks to the default 15. It now inserts missing rows only.
+- Public pipeline panel keeps its last good numbers: a failed background refresh throws, so
+  Next.js keeps serving the previous response instead of "unavailable".
+- Public site is findable and previews well: indexable (the dashboard stays noindex), robots.txt,
+  sitemap.xml, Open Graph and Twitter tags, and a generated 1200×630 preview image.
+- CI: `e2e/smoke.mjs` opens the built public site in Chromium (desktop and phone) and checks the
+  front page, live board, pipeline panel, walkthrough, footer link, no script errors, no sideways
+  scroll.
+- Newly added stocks already get a champion model from the existing Friday `weekly-backtest`
+  (it covers every monitored stock), so no new job was needed.
+- SCHEDULER.md: keep-awake job (ping /health every 10 min, 06:00–21:00 IST weekdays).
+- README: screenshots of the public site at the top (front page, NIFTY 50 board, walkthrough;
+  WebP, about 260 KB in total), taken from this branch with real Yahoo prices. The pipeline panel
+  is left out of the screenshots because the sandbox cannot reach the API and sample numbers would
+  misrepresent it. A short note explains why real-stock AI verdicts stay private.

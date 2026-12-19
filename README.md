@@ -14,8 +14,26 @@ owner approve alerts from a phone, label data for evaluation and ask questions a
 > **Educational project. Not investment advice.** MarketPulse is an event monitor. It never gives
 > buy/sell/hold calls, price targets or position sizes, and its chat refuses to.
 
-**Live:** [demo dashboard](https://marketpulse-demo.vercel.app) (fictional companies, no login) ·
+**Live:** [public site](https://marketpulse-demo.vercel.app) (live NIFTY 50 board, the real pipeline's daily
+totals, and a walkthrough of a full run on fictional companies; no login) ·
 [evaluation](docs/EVALUATION.md) · [architecture](docs/ARCHITECTURE.md) · [design doc](docs/DESIGN.md)
+
+![The public front page: the three NIFTY 50 stocks that moved most against their expected range](docs/images/front-page.webp)
+
+<table>
+<tr>
+<td width="50%"><img src="docs/images/nifty50-board.webp" alt="The NIFTY 50 board: search, sector filters, AI-monitored badges, and each stock's move on its range gauge"></td>
+<td width="50%"><img src="docs/images/walkthrough-today.webp" alt="The walkthrough: a post-close run on fictional companies, paused for the owner to approve a high alert"></td>
+</tr>
+<tr>
+<td><sub>Live NIFTY 50 board (Yahoo Finance): each move against the range forecast from earlier days.</sub></td>
+<td><sub>Walkthrough on fictional companies: a high alert waits for the owner's approval.</sub></td>
+</tr>
+</table>
+
+Real-stock AI verdicts stay on the private dashboard, behind a login: publishing AI views on
+specific listed stocks would cross into SEBI-regulated research. The public site shows prices,
+computed ranges and pipeline totals only.
 
 ---
 

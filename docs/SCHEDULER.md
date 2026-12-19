@@ -41,3 +41,20 @@ In **Advanced** for both:
 Save, then use **Test run** once on each. GitHub answers **204 No Content** when it accepted the
 dispatch, and a new run appears under **Actions**. Outside the window it exits `too_early` (pre-market
 before 06:30) or `missed_late`, which is expected for a test.
+
+## 3. Keep the API awake on trading days (optional, recommended)
+
+Render's free service sleeps after about 15 idle minutes and takes up to a minute to wake, which
+slows approvals and the public site's pipeline panel. A third cron-job.org job keeps it awake:
+
+- Title: `MarketPulse keep-awake`
+- URL: `https://marketpulse-api-liie.onrender.com/health`
+- Schedule: Custom, Mon–Fri, every 10 minutes, 06:00–21:00, time zone Asia/Kolkata
+- Method GET, no headers, no body. A test run answers **200** (the first one may take a minute).
+
+About 15 hours a day on weekdays stays well inside Render's free 750 hours a month.
+
+## 4. If a run is still missed
+
+The `watchdog` workflow checks each session after its window (09:37 and 19:37 IST) and emails the
+owner when no run completed, listing the attempts (for example `4× missed late`).
