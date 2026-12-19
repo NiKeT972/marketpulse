@@ -13,9 +13,9 @@ const EXAMPLES = ["Why was LT flagged on 16 Dec?", "What happened with Infosys t
 /** The answer as React elements: inline [id] citations become numbered links (never raw HTML). */
 function AnswerText({ text, citations }: { text: string; citations: Citation[] }) {
   return (
-    <p className="whitespace-pre-line text-slate-800">
+    <p className="whitespace-pre-line text-ink">
       {splitCitations(text, citations.map((c) => c.id)).map((p, i) =>
-        "n" in p ? <sup key={i} className="ml-0.5 text-navy-700">[{p.n}]</sup> : <span key={i}>{p.text}</span>)}
+        "n" in p ? <sup key={i} className="ml-0.5 text-pine">[{p.n}]</sup> : <span key={i}>{p.text}</span>)}
     </p>
   );
 }
@@ -55,11 +55,11 @@ export default function Ask() {
       <form className="card space-y-3" onSubmit={(e) => { e.preventDefault(); ask(q); }}>
         <textarea value={q} onChange={(e) => setQ(e.target.value)} maxLength={500} rows={2}
           placeholder="e.g. Why was LT flagged on 16 Dec?" aria-label="Your question"
-          className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm" />
+          className="w-full rounded-lg border border-rule bg-surface px-3 py-2.5 focus:border-pine focus:outline-none text-sm" />
         <div className="flex flex-wrap items-center gap-2">
           <button className="btn-primary" disabled={busy || !q.trim()}>{busy ? "Thinking…" : "Ask"}</button>
           {EXAMPLES.map((x) => (
-            <button key={x} type="button" className="rounded-full border border-slate-300 px-3 py-1 text-xs text-slate-600 hover:bg-slate-50"
+            <button key={x} type="button" className="rounded-full border border-rule px-3 py-1 text-xs text-mute hover:bg-ground"
               onClick={() => { setQ(x); ask(x); }} disabled={busy}>{x}</button>
           ))}
         </div>
@@ -76,8 +76,8 @@ export default function Ask() {
                 const label = `${c.ticker} · ${sessionDate(c.date)} · ${c.title}`;
                 return (
                   <li key={c.id} className="flex gap-2">
-                    <span className="text-navy-700">[{i + 1}]</span>
-                    <span className="text-xs uppercase text-slate-500">{c.kind}</span>
+                    <span className="text-pine">[{i + 1}]</span>
+                    <span className="text-xs text-mute">{c.kind}</span>
                     {href ? (href.startsWith("/") ? <Link href={href} className="underline">{label}</Link>
                       : <a href={href} target="_blank" rel="noopener noreferrer" className="underline">{label}</a>)
                       : <span>{label}</span>}

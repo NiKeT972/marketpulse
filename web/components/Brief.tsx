@@ -11,8 +11,8 @@ export default function Brief({ md }: { md: string }) {
       {parseBrief(md).map((b, i) => {
         switch (b.kind) {
           case "h1": return <h2 key={i} className="text-lg"><Parts parts={b.parts} /></h2>;
-          case "h2": return <h3 key={i} className="pt-2 font-semibold text-navy-900"><Parts parts={b.parts} /></h3>;
-          case "rule": return <hr key={i} className="border-slate-200" />;
+          case "h2": return <h3 key={i} className="pt-2 font-semibold text-ink"><Parts parts={b.parts} /></h3>;
+          case "rule": return <hr key={i} className="border-rule" />;
           case "list": return <ul key={i} className="list-disc space-y-1 pl-5">{b.items.map((it, j) => <li key={j}><Parts parts={it} /></li>)}</ul>;
           default: return <p key={i}><Parts parts={b.parts} /></p>;
         }

@@ -45,22 +45,22 @@ export default function Login() {
       <h1>Sign in</h1>
       <form onSubmit={submit} className="card space-y-3">
         <label className="block text-sm">
-          <span className="text-slate-600">Email</span>
+          <span className="text-mute">Email</span>
           <input type="email" required autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)}
-            className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2" />
+            className="mt-1 w-full rounded-lg border border-rule bg-surface px-3 py-2.5 focus:border-pine focus:outline-none" />
         </label>
         {usePassword && (
           <label className="block text-sm">
-            <span className="text-slate-600">Password</span>
+            <span className="text-mute">Password</span>
             <input type="password" required autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)}
-              className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2" />
+              className="mt-1 w-full rounded-lg border border-rule bg-surface px-3 py-2.5 focus:border-pine focus:outline-none" />
           </label>
         )}
         <button className="btn-primary w-full" disabled={busy}>{busy ? "…" : usePassword ? "Sign in" : "Email me a sign-in link"}</button>
-        <button type="button" className="w-full text-center text-xs text-slate-500 underline" onClick={() => setUsePassword((v) => !v)}>
+        <button type="button" className="w-full text-center text-xs text-mute underline" onClick={() => setUsePassword((v) => !v)}>
           {usePassword ? "Use an emailed link instead" : "Use a password instead"}
         </button>
-        {msg && <p className="text-sm text-slate-700">{msg}</p>}
+        {msg && <p className="text-sm text-ink-2">{msg}</p>}
       </form>
       <p className="muted">Access is by invitation. Readers can view; only the owner approves alerts and edits the watchlist.</p>
     </div>

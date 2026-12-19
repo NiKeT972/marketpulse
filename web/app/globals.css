@@ -1,32 +1,86 @@
 @import "tailwindcss";
 
+/*
+ * MarketPulse design tokens.
+ * A cool mineral ground, deep green-black ink, one pine accent for things you can act on.
+ * Red and amber are reserved for alert severity, so colour always means "look here".
+ */
 @theme {
-  --color-navy-950: #071226;
-  --color-navy-900: #0b1e3f;
-  --color-navy-800: #12305f;
-  --color-navy-700: #1b437f;
-  --color-navy-100: #e6ecf5;
-  --color-navy-50: #f4f7fb;
-  --color-sev-high: #b42318;
-  --color-sev-medium: #b54708;
-  --color-sev-low: #475467;
-  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --color-ground: #f2f4f1;
+  --color-surface: #ffffff;
+  --color-sunk: #e9ece8;
+  --color-ink: #18211e;
+  --color-ink-2: #3c4743;
+  --color-mute: #5b6661;
+  --color-faint: #8a948f;
+  --color-rule: #dce1dd;
+  --color-rule-soft: #e9ece8;
+
+  --color-pine: #1f5e55;
+  --color-pine-deep: #174840;
+  --color-pine-wash: #e3eeeb;
+
+  --color-band: #d6e2dd;
+  --color-sev-high: #b3261e;
+  --color-sev-high-wash: #fbeceb;
+  --color-sev-medium: #a85f00;
+  --color-sev-medium-wash: #fbf1e2;
+  --color-sev-low: #5b6661;
+  --color-ok: #2d6a4f;
+
+  /* Kept so older class names keep working while pages move over. */
+  --color-navy-950: #18211e;
+  --color-navy-900: #18211e;
+  --color-navy-800: #1f5e55;
+  --color-navy-700: #1f5e55;
+  --color-navy-100: #e3eeeb;
+  --color-navy-50: #f2f4f1;
+
+  --font-sans: var(--font-plex), ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-cond: var(--font-plex-cond), var(--font-plex), ui-sans-serif, system-ui, sans-serif;
 }
 
 @layer base {
-  body { @apply bg-navy-50 text-slate-900 antialiased; }
-  a { @apply text-navy-700 underline-offset-2 hover:underline; }
-  h1 { @apply text-xl font-semibold text-navy-900; }
-  h2 { @apply text-base font-semibold text-navy-900; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    @apply bg-ground text-ink antialiased;
+    font-feature-settings: "tnum" 1;
+    line-height: 1.5;
+  }
+  a { @apply text-pine underline-offset-2 hover:underline; }
+  h1 { @apply font-cond text-[1.75rem] font-semibold leading-tight tracking-tight text-ink; }
+  h2 { @apply text-[0.95rem] font-semibold text-ink; }
+  h3 { @apply text-sm font-semibold text-ink; }
+  :focus-visible { outline: 2px solid var(--color-pine); outline-offset: 2px; border-radius: 4px; }
+  ::selection { background: var(--color-pine-wash); }
+  summary { cursor: pointer; list-style: none; }
+  summary::-webkit-details-marker { display: none; }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation: none !important; transition: none !important; }
+  }
 }
 
-@utility card { @apply rounded-lg border border-slate-200 bg-white p-4 shadow-sm; }
+/* A panel: white, hairline border, no drop shadow. Hierarchy comes from position and weight. */
+@utility card { @apply rounded-xl border border-rule bg-surface p-4 sm:p-5; }
+/* Ticker symbols and the wordmark: condensed, like an exchange tape. */
+@utility ticker { @apply font-cond font-semibold tracking-tight; }
+
 @layer components {
-.table { @apply w-full text-left text-sm; }
-.table th { @apply border-b border-slate-200 px-2 py-1.5 text-xs font-semibold uppercase tracking-wide text-slate-500; }
-.table td { @apply border-b border-slate-100 px-2 py-1.5 align-top; }
+  .table { @apply w-full text-left text-sm; }
+  .table th { @apply border-b border-rule px-2 py-2 text-xs font-medium text-mute; }
+  .table td { @apply border-b border-rule-soft px-2 py-2 align-top; }
+  .table tbody tr:last-child td { @apply border-b-0; }
+  .table tbody tr:hover td { @apply bg-ground/60; }
 }
-@utility btn { @apply inline-flex items-center justify-center rounded-md px-3 py-2 text-sm font-medium disabled:opacity-50; }
-@utility btn-primary { @apply btn bg-navy-800 text-white hover:bg-navy-700; }
-@utility btn-ghost { @apply btn border border-slate-300 bg-white text-slate-800 hover:bg-slate-50; }
-@utility muted { @apply text-sm text-slate-500; }
+
+@utility btn {
+  @apply inline-flex min-h-10 items-center justify-center gap-1.5 rounded-lg px-3.5 py-2 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50;
+}
+@utility btn-primary { @apply btn bg-pine text-white hover:bg-pine-deep hover:no-underline; }
+@utility btn-ghost { @apply btn border border-rule bg-surface text-ink hover:bg-ground hover:no-underline; }
+@utility btn-danger { @apply btn border border-sev-high/30 bg-surface text-sev-high hover:bg-sev-high-wash; }
+@utility muted { @apply text-sm text-mute; }
+@utility chip {
+  @apply inline-flex min-h-8 items-center rounded-full border border-rule bg-surface px-3 text-sm text-ink-2 hover:bg-ground;
+}
+@utility chip-on { @apply border-ink bg-ink text-white hover:bg-ink; }

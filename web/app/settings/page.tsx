@@ -37,7 +37,7 @@ export default function Settings() {
                   <tr key={w.symbol}>
                     <td className="font-medium">{w.symbol}{w.kind === "index" && <span className="muted"> · index</span>}</td>
                     <td>{w.name}</td>
-                    <td className="text-xs text-slate-600">{w.aliases.join(", ") || "—"}</td>
+                    <td className="text-xs text-mute">{w.aliases.join(", ") || "—"}</td>
                     <td>
                       {owner && w.kind !== "index" ? (
                         <button className={w.active ? "btn-primary py-1" : "btn-ghost py-1"} disabled={busy === w.symbol} onClick={() => toggle(w)}

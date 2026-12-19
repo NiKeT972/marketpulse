@@ -6,6 +6,7 @@ import { istDateTime, sessionDate, hoursSince, durationSec } from "./format.ts";
 import { scale, bandPath } from "./chart.ts";
 import { authBaseUrl } from "./authurl.ts";
 import { citationHref, splitCitations } from "./chat.ts";
+import { parseShock, parseRationale, gaugePosition, shockFor } from "./insight.ts";
 
 test("brief: headings, lists, rules and inline marks", () => {
   const blocks = parseBrief("# Title\n\n## High\n- **NTPC**: _event_ seen\n- b\n---\nEducational project. Not investment advice.");
@@ -69,4 +70,30 @@ test("chat: citations become numbers, links stay http(s) or internal run pages",
   assert.equal(citationHref({ ...base, id: "verdict:2026-12-16-post_close-949ecab6:LT", kind: "verdict", url: null }), "/runs/2026-12-16-post_close-949ecab6");
   assert.equal(citationHref({ ...base, id: "news:a", kind: "news", url: "javascript:alert(1)" }), null);
   assert.equal(citationHref({ ...base, id: "news:a", kind: "news", url: "https://x.com/a" }), "https://x.com/a");
+});
+
+test("insight: quant shock parsed from the code-written summary", () => {
+  const s = parseShock("BHARATFIN fell 7.7%, 4.7× its EWMA forecast of 1.7%.");
+  assert.deepEqual(s, { movePct: -7.7, sigmaPct: 1.7, ratio: 4.7, model: "EWMA" });
+  assert.equal(parseShock("ADANIENT rose 6.1%, 3.8× its GJR-GARCH forecast of 1.6%.")?.model, "GJR-GARCH");
+  assert.equal(parseShock("ZENFOODS is on an ex-date; the 0.5% move is not assessed as a price shock."), null);
+  assert.equal(parseShock(null), null);
+  const f = (agent: string, summary: string) => ({ ticker: "X", agent, summary }) as never;
+  assert.equal(shockFor([f("news", "x"), f("quant", "X rose 1.0%, 0.5× its EWMA forecast of 2.0%.")], "X")?.movePct, 1);
+});
+
+test("insight: rationale split per analyst; gauge position clamps", () => {
+  const r = parseRationale("[news/rules] 3 headlines lean negative. [quant/code] X fell 7.7%.");
+  assert.deepEqual(r.map((x) => [x.agent, x.method]), [["news", "rules"], ["quant", "code"]]);
+  assert.equal(r[0].text, "3 headlines lean negative.");
+  assert.deepEqual(parseRationale("A plain critic sentence."), [{ agent: "critic", method: "", text: "A plain critic sentence." }]);
+  assert.equal(gaugePosition({ movePct: 0.1, sigmaPct: 1, ratio: 0, model: "" }), 0.5);
+  assert.equal(gaugePosition({ movePct: -9, sigmaPct: 1, ratio: 9, model: "" }), 0);
+  assert.equal(gaugePosition({ movePct: 2.5, sigmaPct: 1, ratio: 2.5, model: "" }), 0.75);
+});
+
+test("insight: headline loses a leading ticker only", async () => {
+  const { dropTicker } = await import("./insight.ts");
+  assert.equal(dropTicker("BHARATFIN fell 7.7%, 4.7× usual.", "BHARATFIN"), "Fell 7.7%, 4.7× usual.");
+  assert.equal(dropTicker("Regulator fines BHARATFIN", "BHARATFIN"), "Regulator fines BHARATFIN");
 });

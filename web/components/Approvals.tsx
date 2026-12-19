@@ -2,64 +2,85 @@
 import { useState } from "react";
 import Link from "next/link";
 import { api, ApiError } from "@/lib/api";
+import { agentName, dropTicker, parseRationale } from "@/lib/insight";
 import type { Verdict } from "@/lib/types";
-import { SeverityBadge } from "./Severity";
 
 /**
  * Approve or reject the high alerts a paused run is waiting on. Only the owner sees the buttons;
  * the API checks the role again and records who decided.
  */
-export default function Approvals({ runId, pending, isOwner, onDone }: {
-  runId: string; pending: Verdict[]; isOwner: boolean; onDone: () => void;
+export default function Approvals({ runId, pending, isOwner, onDone, closesAt }: {
+  runId: string; pending: Verdict[]; isOwner: boolean; onDone: () => void; closesAt?: string;
 }) {
   const [choice, setChoice] = useState<Record<string, "approve" | "reject">>({});
   const [busy, setBusy] = useState(false);
-  const [msg, setMsg] = useState<string | null>(null);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   if (!pending.length) return null;
-  const all = pending.every((v) => choice[v.ticker]);
+  const decided = pending.filter((v) => choice[v.ticker]).length;
+  const all = decided === pending.length;
   const submit = async () => {
     setBusy(true); setMsg(null);
     try {
       const r = await api.post<{ status: string }>(`/runs/${runId}/decision`, { decisions: choice });
-      setMsg(`Sent. The run is now ${r.status}.`);
+      const n = Object.values(choice).filter((c) => c === "approve").length;
+      setMsg({ ok: true, text: n ? `Decisions sent. ${n} alert${n > 1 ? "s" : ""} will be emailed. Run ${r.status}.` : `Decisions sent. Run ${r.status}.` });
       onDone();
     } catch (e) {
-      setMsg(e instanceof ApiError ? `Not sent: ${e.message}` : "Not sent.");
+      setMsg({ ok: false, text: e instanceof ApiError ? `Not sent: ${e.message}. Try again.` : "Not sent. Check your connection and try again." });
     } finally { setBusy(false); }
   };
   return (
-    <section className="card border-navy-700/30">
-      <h2>Waiting for approval</h2>
-      <p className="muted mb-3">High alerts are emailed only after the owner approves them. Unanswered alerts expire at the end of the window.</p>
-      <div className="space-y-3">
-        {pending.map((v) => (
-          <div key={v.ticker} className="rounded-md border border-slate-200 p-3">
-            <div className="flex flex-wrap items-center gap-2">
-              <SeverityBadge s={v.severity} />
-              <Link href={`/stocks/${v.ticker}`} className="font-semibold">{v.ticker}</Link>
-              <span className="text-sm">{v.headline}</span>
-            </div>
-            <p className="mt-1 text-sm text-slate-600">{v.rationale}</p>
-            {isOwner && (
-              <div className="mt-2 flex gap-2">
-                {(["approve", "reject"] as const).map((c) => (
-                  <button key={c} disabled={busy}
-                    className={choice[v.ticker] === c ? "btn-primary min-w-24" : "btn-ghost min-w-24"}
-                    onClick={() => setChoice((s) => ({ ...s, [v.ticker]: c }))}>
-                    {c === "approve" ? "Approve" : "Reject"}
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
-        ))}
+    <section className="overflow-hidden rounded-xl border border-sev-high/25 bg-surface">
+      <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-sev-high/15 bg-sev-high-wash px-4 py-3 sm:px-5">
+        <h2 className="text-sev-high">
+          {pending.length === 1 ? "1 high alert needs your decision" : `${pending.length} high alerts need your decision`}
+        </h2>
+        <span className="text-xs text-ink-2">
+          Approved alerts are emailed. Undecided ones expire{closesAt ? ` at ${closesAt}` : " at the end of the window"}.
+        </span>
       </div>
-      {isOwner ? (
-        <div className="mt-3 flex items-center gap-3">
-          <button className="btn-primary" disabled={!all || busy} onClick={submit}>{busy ? "Sending…" : "Submit decisions"}</button>
-          {msg && <span className="text-sm">{msg}</span>}
-        </div>
-      ) : <p className="muted mt-3">Only the owner can decide.</p>}
+      <ul className="divide-y divide-rule-soft">
+        {pending.map((v) => {
+          const c = choice[v.ticker];
+          return (
+            <li key={v.ticker} className="px-4 py-4 sm:px-5">
+              <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                <Link href={`/stocks/${v.ticker}`} className="ticker text-lg text-ink">{v.ticker}</Link>
+                <span className="text-sm">{dropTicker(v.headline, v.ticker)}</span>
+              </div>
+              <ul className="mt-2 space-y-1 text-sm text-ink-2">
+                {parseRationale(v.rationale).map((r, i) => (
+                  <li key={i}><span className="text-mute">{agentName(r.agent)}: </span>{r.text}</li>
+                ))}
+              </ul>
+              {isOwner && (
+                <div className="mt-3 grid grid-cols-2 gap-2 sm:flex">
+                  <button disabled={busy} aria-pressed={c === "approve"}
+                    className={c === "approve" ? "btn-primary sm:min-w-32" : "btn-ghost sm:min-w-32"}
+                    onClick={() => setChoice((s) => ({ ...s, [v.ticker]: "approve" }))}>
+                    {c === "approve" ? "✓ Approve" : "Approve"}
+                  </button>
+                  <button disabled={busy} aria-pressed={c === "reject"}
+                    className={c === "reject" ? "btn bg-ink text-white sm:min-w-32" : "btn-ghost sm:min-w-32"}
+                    onClick={() => setChoice((s) => ({ ...s, [v.ticker]: "reject" }))}>
+                    {c === "reject" ? "✓ Reject" : "Reject"}
+                  </button>
+                </div>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+      <div className="flex flex-wrap items-center gap-3 border-t border-rule-soft bg-ground/50 px-4 py-3 sm:px-5">
+        {isOwner ? (
+          <>
+            <button className="btn-primary w-full sm:w-auto" disabled={!all || busy} onClick={submit}>
+              {busy ? "Sending…" : all ? "Send decisions" : `Decide all ${pending.length} to send (${decided} done)`}
+            </button>
+            {msg && <span role="status" className={`text-sm ${msg.ok ? "text-ok" : "text-sev-high"}`}>{msg.text}</span>}
+          </>
+        ) : <p className="muted">Only the owner can approve or reject.</p>}
+      </div>
     </section>
   );
 }
