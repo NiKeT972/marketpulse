@@ -18,7 +18,7 @@ function View({ v, history }: { v: StockView; history: Alert[] }) {
   const prev = v.prices.at(-2);
   const nb = v.next_band;
   return (
-    <div className="space-y-5">
+    <div className="space-y-8">
       <div>
         <Link href="/stocks" className="text-sm">All stocks</Link>
         <div className="mt-1 flex flex-wrap items-baseline gap-x-3">
@@ -50,7 +50,7 @@ function View({ v, history }: { v: StockView; history: Alert[] }) {
           </div>
         )}
       </section>
-      <div className="grid items-start gap-5 md:grid-cols-2">
+      <div className="grid items-start gap-6 md:grid-cols-2">
         <section className="card">
           <h2>Past verdicts</h2>
           {history.length === 0 ? <p className="muted mt-1">None yet.</p> : (

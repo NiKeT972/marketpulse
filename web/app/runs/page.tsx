@@ -21,7 +21,7 @@ export default function Runs() {
     (show === "all" || (show === "alerts" ? !!(r.severity_counts?.high || r.severity_counts?.medium) : PROBLEM.has(r.status)));
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-8">
       <div>
         <h1>Runs</h1>
         <p className="mt-1 text-sm text-ink-2">Every pipeline run, newest first. Two a day on trading days: 07:37 and 16:47 IST.</p>

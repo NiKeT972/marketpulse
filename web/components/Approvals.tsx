@@ -30,8 +30,8 @@ export default function Approvals({ runId, pending, isOwner, onDone, closesAt }:
     } finally { setBusy(false); }
   };
   return (
-    <section className="overflow-hidden rounded-xl border border-sev-high/25 bg-surface">
-      <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-sev-high/15 bg-sev-high-wash px-4 py-3 sm:px-5">
+    <section className="overflow-hidden rounded-2xl border border-sev-high/20 bg-surface" style={{ boxShadow: "var(--shadow-3)" }}>
+      <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-sev-high/15 px-5 py-4 sm:px-7" style={{ background: "linear-gradient(180deg, #fdf3f2, var(--color-sev-high-wash))" }}>
         <h2 className="text-sev-high">
           {pending.length === 1 ? "1 high alert needs your decision" : `${pending.length} high alerts need your decision`}
         </h2>
@@ -43,25 +43,25 @@ export default function Approvals({ runId, pending, isOwner, onDone, closesAt }:
         {pending.map((v) => {
           const c = choice[v.ticker];
           return (
-            <li key={v.ticker} className="px-4 py-4 sm:px-5">
+            <li key={v.ticker} className="px-5 py-6 sm:px-7">
               <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-                <Link href={`/stocks/${v.ticker}`} className="ticker text-lg text-ink">{v.ticker}</Link>
-                <span className="text-sm">{dropTicker(v.headline, v.ticker)}</span>
+                <Link href={`/stocks/${v.ticker}`} className="ticker text-2xl text-ink">{v.ticker}</Link>
+                <span className="text-base">{dropTicker(v.headline, v.ticker)}</span>
               </div>
-              <ul className="mt-2 space-y-1 text-sm text-ink-2">
+              <ul className="mt-3 space-y-1.5 text-sm text-ink-2">
                 {parseRationale(v.rationale).map((r, i) => (
                   <li key={i}><span className="text-mute">{agentName(r.agent)}: </span>{r.text}</li>
                 ))}
               </ul>
               {isOwner && (
-                <div className="mt-3 grid grid-cols-2 gap-2 sm:flex">
+                <div className="mt-5 grid grid-cols-2 gap-3 sm:flex">
                   <button disabled={busy} aria-pressed={c === "approve"}
                     className={c === "approve" ? "btn-primary sm:min-w-32" : "btn-ghost sm:min-w-32"}
                     onClick={() => setChoice((s) => ({ ...s, [v.ticker]: "approve" }))}>
                     {c === "approve" ? "✓ Approve" : "Approve"}
                   </button>
                   <button disabled={busy} aria-pressed={c === "reject"}
-                    className={c === "reject" ? "btn bg-ink text-white sm:min-w-32" : "btn-ghost sm:min-w-32"}
+                    className={c === "reject" ? "btn-dark sm:min-w-32" : "btn-ghost sm:min-w-32"}
                     onClick={() => setChoice((s) => ({ ...s, [v.ticker]: "reject" }))}>
                     {c === "reject" ? "✓ Reject" : "Reject"}
                   </button>
@@ -71,7 +71,7 @@ export default function Approvals({ runId, pending, isOwner, onDone, closesAt }:
           );
         })}
       </ul>
-      <div className="flex flex-wrap items-center gap-3 border-t border-rule-soft bg-ground/50 px-4 py-3 sm:px-5">
+      <div className="flex flex-wrap items-center gap-3 border-t border-rule-soft bg-ground/60 px-5 py-4 sm:px-7">
         {isOwner ? (
           <>
             <button className="btn-primary w-full sm:w-auto" disabled={!all || busy} onClick={submit}>
