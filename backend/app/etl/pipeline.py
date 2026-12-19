@@ -40,6 +40,8 @@ log = logging.getLogger(__name__)
 PRICE_LOOKBACK_DAYS = 60  # calendar days fetched on a daily run (covers DQ-6's 30 sessions)
 FEATURE_LOOKBACK_DAYS = 120  # bars loaded to recompute features (rv_22 needs history)
 FEATURE_WRITE_DAYS = 30  # daily runs rewrite only recent feature rows
+HISTORY_START = date(2019, 1, 1)  # same start as `etl backfill`
+MIN_HISTORY_BARS = 250  # fewer stored bars than this: a newly monitored stock, fetch from HISTORY_START
 ACTION_WINDOW = 3  # days either side of a corporate action that explain a jump
 
 
@@ -84,6 +86,16 @@ def _seed(s: Session, mode: str, etl_run_id: str) -> None:
     repo.insert_filings(s, known, etl_run_id)
 
 
+def short_history(s: Session, tickers: list[str]) -> set[str]:
+    """Monitored stocks with fewer than MIN_HISTORY_BARS stored bars, i.e. newly switched on."""
+    if not tickers:
+        return set()
+    q = (select(PriceBar.ticker, func.count()).where(PriceBar.ticker.in_(tickers))
+         .group_by(PriceBar.ticker))
+    have = {t: n for t, n in s.execute(q)}
+    return {t for t in tickers if have.get(t, 0) < MIN_HISTORY_BARS}
+
+
 def _actions(s: Session, ticker: str) -> dict[date, str]:
     """Dates of price-adjusting corporate actions (split, bonus, demerger) for a ticker."""
     q = select(Filing.ex_date, Filing.event_hint).where(
@@ -106,6 +118,7 @@ class _Run:
         self.counts: dict[str, Any] = {}
         self.results: list[checks.CheckResult] = []
         self.errors: list[str] = []
+        self.fresh: set[str] = set()  # newly monitored stocks that need their full history
         self._bhav: dict[date, dict[str, dict[str, Any]] | None] = {}
 
     def raw(self, s: Session, raws: list[Raw]) -> None:
@@ -174,11 +187,19 @@ def _row_checks(
 def _prices_stage(r: _Run, s: Session, eq: list[WatchItem], idx: list[WatchItem],
                   run_type: str, session_date: date, since: date | None) -> bool:
     items = eq + idx
-    symbols = {(w.yf_symbol or w.symbol): w.symbol for w in items}
     start = since or session_date - timedelta(days=PRICE_LOOKBACK_DAYS)
+    # Newly monitored stocks get their full history in a second request (backfills already do).
+    longer = [] if since else [w for w in eq if w.symbol in r.fresh]
+    groups = [(start, [w for w in items if w not in longer]), (HISTORY_START, longer)]
     try:
-        fetched, raws = r.x.prices(symbols, start, session_date)
-        r.raw(s, raws)
+        fetched = []
+        for g_start, g_items in groups:
+            if not g_items:
+                continue
+            rows, raws = r.x.prices({(w.yf_symbol or w.symbol): w.symbol for w in g_items},
+                                    g_start, session_date)
+            fetched += rows
+            r.raw(s, raws)
     except Exception as exc:  # noqa: BLE001
         r.errors.append(f"prices: {exc}")
         r.counts["prices"] = {"error": str(exc)}
@@ -331,11 +352,12 @@ def _features_stage(r: _Run, s: Session, eq: list[WatchItem], idx: list[WatchIte
             vix = {b["day"]: b["close"] for b in load.bars_for(s, w.symbol, start, session_date)}
     c = {"inserted": 0, "updated": 0, "ex_dates": {}}
     for w in eq:
-        bars = load.bars_for(s, w.symbol, start, session_date)
+        full = w.symbol in r.fresh  # newly monitored: compute features over its whole history
+        bars = load.bars_for(s, w.symbol, None if full else start, session_date)
         actions = _actions(s, w.symbol)
         ex = {d for d in checks.find_jumps(bars) if _near_action(d, actions)}
         rows = features.compute(bars, vix, ex, w.symbol)
-        if write_from:
+        if write_from and not full:
             rows = [x for x in rows if x["day"] >= write_from]
         ins, upd = load.upsert_features(s, rows)
         c["inserted"] += ins
@@ -422,7 +444,11 @@ def run_etl(
     with session_scope() as s:
         _seed(s, mode, etl_run_id)
         eq, idx = _watch(s, demo=(mode == "demo"))
+        if run_type == "post_close":
+            r.fresh = short_history(s, [w.symbol for w in eq])
     r.counts["tickers"] = len(eq)
+    if r.fresh:
+        r.counts["history_filled"] = sorted(r.fresh)
     # Filings load first so DQ-7 can see today's split/bonus/demerger announcements.
     with session_scope() as s:
         _filings_stage(r, s, eq, session_date)

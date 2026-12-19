@@ -1,6 +1,6 @@
 """The ETL pipeline end to end on recorded Yahoo/NSE data (no network)."""
 
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 
 import pytest
 from sqlalchemy import func, select
@@ -155,3 +155,32 @@ def test_float_jitter_is_not_an_update_but_a_restatement_is(db):
         assert load.upsert_bars(s, [{**row, "adj_close": 529.5941162109375}]) == (0, 0)
     with session_scope() as s:  # a dividend restates history
         assert load.upsert_bars(s, [{**row, "adj_close": 521.0}]) == (0, 1)
+
+
+def test_newly_monitored_stock_gets_its_full_history(db):
+    """A stock switched on in Settings has few stored bars, so post-close fetches it from 2019."""
+    from app.etl.pipeline import HISTORY_START, MIN_HISTORY_BARS, short_history
+
+    class Recording(Replay):
+        def __init__(self, *a, **k):
+            super().__init__(*a, **k)
+            self.calls: list[tuple[date, set[str]]] = []
+
+        def prices(self, symbols, start, end):
+            self.calls.append((start, set(symbols.values())))
+            return super().prices(symbols, start, end)
+
+    x = Recording("yf_tmpv_demerger.csv")
+    out = run_etl("post_close", date(2025, 10, 31), mode="live", extractor=x)
+    assert "TMPV" in out.counts["history_filled"]  # an empty database: every stock is new
+    longer = [syms for start, syms in x.calls if start == HISTORY_START]
+    assert longer and "TMPV" in longer[0] and "INDIAVIX" not in longer[0]  # indexes keep the short window
+    with session_scope() as s:
+        assert short_history(s, ["TMPV"]) == {"TMPV"}  # 43 bars in the fixture, below the bar
+        s.add_all(PriceBar(ticker="HDFCBANK", day=date(2020, 1, 1) + timedelta(days=i), open=1, high=1,
+                           low=1, close=1, volume=1, adj_close=1, source="test",
+                           ingested_at=datetime(2026, 1, 1, tzinfo=timezone.utc))
+                  for i in range(MIN_HISTORY_BARS))
+        s.flush()
+        assert short_history(s, ["HDFCBANK", "TMPV"]) == {"TMPV"}  # enough history: not refetched
+        assert short_history(s, []) == set()

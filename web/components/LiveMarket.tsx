@@ -4,11 +4,11 @@ import RangeGauge from "./RangeGauge";
 import { sessionDate, num } from "@/lib/format";
 import { filterStocks, NIFTY50, SECTORS, type StockStat } from "@/lib/market";
 
-interface Market { source: string; fetchedAt: string; stocks: StockStat[]; missing: string[] }
+interface Market { source: string; fetchedAt: string; stocks: StockStat[]; missing: string[]; monitoredLive?: boolean }
 
 // The query names the list's shape, so a copy cached before a list change (by the browser or an edge)
 // is never reused; the server itself still caches for 30 minutes.
-const MARKET_URL = `/api/market?list=nifty${NIFTY50.length}`;
+const MARKET_URL = `/api/market?list=nifty${NIFTY50.length}-v2`;
 
 let cache: Promise<Market | null> | null = null;
 function load(): Promise<Market | null> {
@@ -95,7 +95,7 @@ const FIRST = 12; // cards shown before "Show all"
 function AiBadge() {
   return (
     <span className="inline-flex items-center gap-1 rounded-full bg-band px-2 py-0.5 text-[0.7rem] font-medium text-pine-deep"
-      title="One of the 15 stocks the private MarketPulse pipeline monitors with AI analysts">
+      title="One of the stocks (up to 15) the private MarketPulse pipeline monitors with AI analysts">
       AI-monitored
     </span>
   );
@@ -113,6 +113,7 @@ export function MarketGrid() {
   const filtering = q.trim() !== "" || sector !== null || aiOnly;
   const shown = filtering || all ? stocks : stocks.slice(0, FIRST);
   const outside = m ? m.stocks.filter((s) => s.ratio >= 2).length : 0;
+  const nAi = m ? m.stocks.filter((s) => s.ai).length : 0;
   return (
     <>
       <div className="card-raised mb-8 space-y-4 p-4 sm:p-5">
@@ -127,7 +128,7 @@ export function MarketGrid() {
               className="w-full rounded-xl border border-rule bg-surface py-2.5 pl-9 pr-3 text-sm shadow-[inset_0_1px_2px_rgb(22_32_28/0.08)] outline-none focus:border-pine-bright focus:ring-2 focus:ring-band" />
           </label>
           <button type="button" aria-pressed={aiOnly} onClick={() => setAiOnly((v) => !v)} className={`chip ${aiOnly ? "chip-on" : ""}`}>
-            Only the 15 AI-monitored
+            Only the AI-monitored{nAi ? ` (${nAi})` : ""}
           </button>
         </div>
         <div className="flex flex-wrap gap-2" role="group" aria-label="Filter by sector">
@@ -180,7 +181,7 @@ export function MarketGrid() {
         <p className="mt-6 text-xs text-mute">
           Prices: Yahoo Finance, end of day, fetched {new Date(m.fetchedAt).toLocaleString("en-IN", { timeZone: "Asia/Kolkata", dateStyle: "medium", timeStyle: "short" })} IST.
           Range: MarketPulse&apos;s EWMA forecast (λ = 0.94), ±2σ, computed only from earlier days. Line: last 60 sessions.
-          AI-monitored: the 15 stocks whose news and filings the private pipeline reads; their AI verdicts stay private.
+          AI-monitored: the stocks (up to 15, chosen by the owner) whose news and filings the private pipeline reads{m.monitoredLive === false ? "; showing the default selection right now" : ""}; their AI verdicts stay private.
           {m.missing.length > 0 && ` Not available right now: ${m.missing.join(", ")}.`} Statistics, not advice.
         </p>
       )}

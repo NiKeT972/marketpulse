@@ -192,6 +192,22 @@ def test_watchlist_edit_is_owner_only(api):
     assert api.put("/watchlist", json=bad, headers=hdr(token(OWNER))).status_code == 404
 
 
+def test_at_most_max_active_stocks_and_public_monitored_list(api, monkeypatch):
+    import app.api.main as main
+    runner.start_run("post_close", mode="demo", today=TODAY, deps=Deps())  # four demo stocks, all on
+    monkeypatch.setattr(main, "MAX_ACTIVE", 3)
+    h = hdr(token(OWNER))
+    pub = api.get("/monitored")  # public: no token, symbols only
+    assert pub.status_code == 200 and pub.json() == {
+        "symbols": ["ACMEINFRA", "BHARATFIN", "VAYUMOTORS", "ZENFOODS"], "max": 3}
+    assert api.put("/watchlist", json=[{"symbol": "ZENFOODS", "active": False}], headers=h).status_code == 200
+    swap = [{"symbol": "ZENFOODS", "active": True}, {"symbol": "ACMEINFRA", "active": False}]
+    assert api.put("/watchlist", json=swap, headers=h).status_code == 200  # a swap in one edit is fine
+    r = api.put("/watchlist", json=[{"symbol": "ACMEINFRA", "active": True}], headers=h)
+    assert r.status_code == 422 and "At most 3" in r.json()["detail"]
+    assert api.get("/monitored").json()["symbols"] == ["BHARATFIN", "VAYUMOTORS", "ZENFOODS"]  # rolled back
+
+
 def test_cors_allows_the_configured_dashboard_origin(api):
     r = api.options("/runs", headers={"Origin": "http://localhost:3000",
                                       "Access-Control-Request-Method": "GET",

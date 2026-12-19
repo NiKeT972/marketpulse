@@ -45,7 +45,7 @@ export default function Approvals({ runId, pending, isOwner, onDone, closesAt }:
           return (
             <li key={v.ticker} className="px-5 py-6 sm:px-7">
               <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-                <Link href={`/stocks/${v.ticker}`} className="ticker text-2xl text-ink">{v.ticker}</Link>
+                <Link href={`/stocks/${encodeURIComponent(v.ticker)}`} className="ticker text-2xl text-ink">{v.ticker}</Link>
                 <span className="text-base">{dropTicker(v.headline, v.ticker)}</span>
               </div>
               <ul className="mt-3 space-y-1.5 text-sm text-ink-2">

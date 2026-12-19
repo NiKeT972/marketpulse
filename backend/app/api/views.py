@@ -127,6 +127,13 @@ def watchlist(s: Session, mode: str) -> list[dict[str, Any]]:
     return [_row(w) for w in s.scalars(q)]
 
 
+def monitored(s: Session, mode: str) -> list[str]:
+    """Symbols of the equities the pipeline currently analyses."""
+    q = select(Watchlist.symbol).where(Watchlist.is_demo.is_(mode == "demo"), Watchlist.active.is_(True),
+                                       Watchlist.kind == "equity").order_by(Watchlist.symbol)
+    return list(s.scalars(q))
+
+
 def _champions(s: Session, ticker: str) -> list[tuple[date, str]]:
     return list(s.execute(select(BacktestResult.window_end, BacktestResult.model).where(
         BacktestResult.ticker == ticker, BacktestResult.is_champion.is_(True))

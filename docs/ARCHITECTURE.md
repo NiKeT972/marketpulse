@@ -148,11 +148,12 @@ FastAPI (`app/api`) runs as one Render free web service.
 | --- | --- | --- |
 | `GET /health` | anyone | liveness check |
 | `GET /metrics` | anyone (demo-safe) | run stats, forecasting table, latest evaluation |
+| `GET /monitored` | anyone | symbols the pipeline monitors (no verdicts); the public board's AI-monitored badges |
 | `GET /me` | signed in | email and role |
 | `GET /runs`, `GET /runs/{id}`, `GET /alerts`, `GET /stocks/{t}`, `GET /pipeline`, `GET /watchlist` | reader | dashboard data |
 | `POST /chat` | reader | RAG chat (§8) |
 | `POST /runs/{id}/decision` | owner | approve or reject, then resume from the checkpoint |
-| `PUT /watchlist` | owner | edit tickers and aliases |
+| `PUT /watchlist` | owner | switch NIFTY 50 stocks on or off (at most 15 on) and edit aliases |
 | `GET /labels/next`, `POST /labels` | owner | blind labelling |
 | `POST /internal/expire-approvals` | shared secret | approval expiry |
 

@@ -8,7 +8,7 @@ const plexCond = IBM_Plex_Sans_Condensed({ subsets: ["latin"], weight: ["500", "
 
 export const metadata: Metadata = {
   title: "MarketPulse",
-  description: "An event monitor for 15 NSE stocks. Educational project. Not investment advice.",
+  description: "An event monitor for up to 15 NSE stocks from the NIFTY 50. Educational project. Not investment advice.",
   robots: { index: false, follow: false },
 };
 

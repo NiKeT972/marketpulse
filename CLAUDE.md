@@ -1,6 +1,6 @@
 # MarketPulse — rules for Claude Code
 
-MarketPulse is a multi-agent LangGraph system that monitors 15 NSE stocks twice per trading day.
+MarketPulse is a multi-agent LangGraph system that monitors up to 15 NSE stocks (owner-picked from the NIFTY 50) twice per trading day.
 It has a daily ETL pipeline with data-quality checks, volatility forecasting (EWMA / GARCH / GJR-GARCH /
 LightGBM with a rolling backtest), news/filings/quant analysts, a critic, a human approval gate and a reporter.
 
@@ -54,7 +54,7 @@ Scheduled runs: GitHub Actions (never an in-process scheduler). API: Render free
 - `python -m app.cli expire-overdue` — expire every paused run past its approval window (09:10 / 20:00 IST)
 - `python -m app.cli trace RUN_ID [--no-langsmith]` — token totals per model, method/model per node,
   fallbacks, and the LangSmith trace summary
-- `python -m app.cli db upgrade`, `python -m app.cli seed watchlist`
+- `python -m app.cli db upgrade`, `python -m app.cli seed watchlist` (all NIFTY 50; the owner switches up to 15 on in Settings)
 - `make backfill` — live price history since 2019 (15 tickers + India VIX) with DQ checks
 - `python -m app.cli run ... --skip-etl` — analyse what the database already holds
 - `python -m app.cli run ... --scheduled` — cron run: only inside its IST window (pre-market 06:30–08:45,

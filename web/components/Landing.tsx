@@ -38,7 +38,7 @@ export default function Landing() {
             Know which stocks moved more than they should, and why.
           </h1>
           <p className="mt-6 max-w-xl text-lg leading-relaxed text-ink-2">
-            MarketPulse watches 15 NSE stocks twice every trading day. It forecasts each stock&apos;s normal daily
+            MarketPulse watches up to 15 NSE stocks, picked from the NIFTY 50, twice every trading day. It forecasts each stock&apos;s normal daily
             range, flags moves outside it, has AI analysts read the news and filings behind them, and asks a
             person before any high alert goes out.
           </p>
@@ -58,7 +58,7 @@ export default function Landing() {
         <p className="mt-3 max-w-2xl text-ink-2">
           Real end-of-day prices from Yahoo Finance for India&apos;s 50 largest companies. Each gauge shows the last
           day&apos;s move against the range MarketPulse expected from earlier days. Search, filter by sector, or pick the
-          15 AI-monitored stocks: for those, moves outside the range are what the private pipeline investigates.
+          AI-monitored stocks (up to 15, chosen by the owner): for those, moves outside the range are what the private pipeline investigates.
         </p>
         <div className="mt-10"><MarketGrid /></div>
       </section>

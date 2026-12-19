@@ -7,7 +7,7 @@ import { scale, bandPath } from "./chart.ts";
 import { authBaseUrl } from "./authurl.ts";
 import { citationHref, splitCitations } from "./chat.ts";
 import { parseShock, parseRationale, gaugePosition, shockFor } from "./insight.ts";
-import { analyse, ewmaSigmas, parseYahooChart, filterStocks, NIFTY50, REAL_WATCHLIST, SECTORS, type StockStat } from "./market.ts";
+import { analyse, ewmaSigmas, parseYahooChart, filterStocks, NIFTY50, REAL_WATCHLIST, SECTORS, MAX_MONITORED, sectorOf, type StockStat } from "./market.ts";
 
 test("brief: headings, lists, rules and inline marks", () => {
   const blocks = parseBrief("# Title\n\n## High\n- **NTPC**: _event_ seen\n- b\n---\nEducational project. Not investment advice.");
@@ -143,4 +143,11 @@ test("market: board filter by text, sector and AI-monitored", () => {
   assert.deepEqual(filterStocks(all, "", "IT", false).map((s) => s.symbol), ["INFY", "WIPRO"]);
   assert.deepEqual(filterStocks(all, "", null, true).map((s) => s.symbol), ["INFY", "HDFCBANK"]);
   assert.equal(filterStocks(all, "zzz", null, false).length, 0);
+});
+
+test("market: sectorOf and the monitored cap", () => {
+  assert.equal(sectorOf("M&M"), "Auto");
+  assert.equal(sectorOf("NOPE"), undefined);
+  assert.equal(MAX_MONITORED, 15);
+  assert.ok(REAL_WATCHLIST.length <= MAX_MONITORED);
 });
