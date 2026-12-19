@@ -43,6 +43,6 @@ export async function GET() {
   const missing = NIFTY50.map((w) => w.symbol).filter((s) => !stocks.some((x) => x.symbol === s));
   return NextResponse.json(
     { source: "Yahoo Finance", fetchedAt: new Date().toISOString(), stocks, missing },
-    { headers: { "Cache-Control": "public, s-maxage=1800, stale-while-revalidate=3600" } },
+    { headers: { "Cache-Control": "public, max-age=0, must-revalidate", "CDN-Cache-Control": "public, s-maxage=1800, stale-while-revalidate=3600" } },
   );
 }

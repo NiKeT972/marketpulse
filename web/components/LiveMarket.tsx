@@ -2,13 +2,17 @@
 import { useEffect, useMemo, useState } from "react";
 import RangeGauge from "./RangeGauge";
 import { sessionDate, num } from "@/lib/format";
-import { filterStocks, SECTORS, type StockStat } from "@/lib/market";
+import { filterStocks, NIFTY50, SECTORS, type StockStat } from "@/lib/market";
 
 interface Market { source: string; fetchedAt: string; stocks: StockStat[]; missing: string[] }
 
+// The query names the list's shape, so a copy cached before a list change (by the browser or an edge)
+// is never reused; the server itself still caches for 30 minutes.
+const MARKET_URL = `/api/market?list=nifty${NIFTY50.length}`;
+
 let cache: Promise<Market | null> | null = null;
 function load(): Promise<Market | null> {
-  cache ??= fetch("/api/market").then((r) => (r.ok ? r.json() : null)).catch(() => null);
+  cache ??= fetch(MARKET_URL, { cache: "no-cache" }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
   return cache;
 }
 
