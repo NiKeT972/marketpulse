@@ -223,7 +223,7 @@ export interface EvalReport {
   labels: LabelStats;
   news_analyst: AnalystEval;
   filings_analyst: AnalystEval;
-  critic_choice?: { n: number; winner: string | null; models: Record<string, { severity_macro_f1: number | null; severity_accuracy: number | null; tokens: number }> };
+  critic_choice?: { n: number; winner: string | null; inconclusive?: string | null; models: Record<string, { severity_macro_f1: number | null; severity_accuracy: number | null; tokens: number }> };
   event_study: {
     trading_days: number; needed: number; status: "ok" | "pending";
     alerts?: Record<string, { n: number; hit_rate: number | null }>;

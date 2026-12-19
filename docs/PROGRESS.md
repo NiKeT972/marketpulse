@@ -672,3 +672,16 @@ Exit check, still to do (owner):
 - `expire-approvals` (scheduled 20:02 IST, started 00:41 IST by GitHub) failed on five 502s from a
   sleeping Render service within 80 s. No run was paused, so nothing was missed. curl now retries
   8 times, 30 s apart.
+
+### First cloud evaluation (19 Dec 2026): critic choice invalid, fixed
+
+`evaluate` #1 on 35 owner labels (30 dev): news analyst LLM vs rules: direction accuracy 77.1% vs
+60.0%, impact macro-F1 0.470 vs 0.241 (n=35, gpt-oss-20b, 27.7K tokens). **The critic comparison was
+not valid:** `eval run` used the pipeline's per-run budgets (analyst 30K, critic 15K). Scoring the 35
+labels spent the analyst budget, so the comparison's own analyst calls fell back to rules, then the
+critic budget ran out (10 / 15 failed calls), and both candidates tied at 0.463, so "qwen wins on
+tokens" was an artefact. Fix: `eval run` gets its own budget (`BUDGET_EVAL_TOKENS`, 400K per model),
+the comparison reuses the analyst findings instead of calling again, and a comparison with any
+rules-fallback finding or failed call reports **inconclusive** instead of a winner (test added).
+Ops now also shows success among runs GitHub started inside their window (8 of 17 were
+`missed_late`, a scheduler problem, not a pipeline failure).

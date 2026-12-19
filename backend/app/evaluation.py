@@ -118,8 +118,10 @@ def _analyse(item_type: str, bundle: Bundle, chain: Sequence[LLMClient],
 
 
 def analyst_eval(s: Session, item_type: str, split: str | None,
-                 chain: Sequence[LLMClient] = ()) -> dict[str, Any]:
-    """Rules vs LLM on labelled items of one type. With no chain, only the rules baseline."""
+                 chain: Sequence[LLMClient] = (),
+                 cache: dict[str, Finding] | None = None) -> dict[str, Any]:
+    """Rules vs LLM on labelled items of one type. With no chain, only the rules baseline.
+    LLM findings are stored in `cache` (by label item id) so the critic comparison reuses them."""
     rows = _labelled(s, item_type, split)
     result: dict[str, Any] = {"n": len(rows), "split": split or "all"}
     systems: list[tuple[str, Sequence[LLMClient]]] = [("rules", ())] + ([("llm", chain)] if chain else [])
@@ -127,6 +129,8 @@ def analyst_eval(s: Session, item_type: str, split: str | None,
         usage: list[dict[str, Any]] = []
         preds: list[Finding] = [_analyse(item_type, single_bundle(it, nm), ch, usage)
                                 for _, it, nm in rows]
+        if name == "llm" and cache is not None:
+            cache.update({f"{item_type}:{lab.item_id}": f for (lab, _, _), f in zip(rows, preds)})
         truth_sig = [lab.true_signal or "neutral" for lab, _, _ in rows]
         truth_imp = [lab.impact or "none" for lab, _, _ in rows]
         sig = [p.signal for p in preds]
@@ -139,6 +143,7 @@ def analyst_eval(s: Session, item_type: str, split: str | None,
             "methods": dict(Counter(p.method for p in preds)),
             "models": dict(Counter(p.model for p in preds if p.model)),
             "tokens": sum(u["tokens_in"] + u["tokens_out"] for u in usage),
+            "failed_calls": sum(1 for u in usage if not u.get("ok")),
         }
         if item_type == "filing":
             truth_ev = [lab.event_type or "other" for lab, _, _ in rows]
@@ -151,15 +156,20 @@ def analyst_eval(s: Session, item_type: str, split: str | None,
 
 
 def critic_comparison(s: Session, analyst_chain: Sequence[LLMClient],
-                      candidates: dict[str, Sequence[LLMClient]], split: str = "dev") -> dict:
+                      candidates: dict[str, Sequence[LLMClient]], split: str = "dev",
+                      cache: dict[str, Finding] | None = None) -> dict:
     """Each candidate critic reviews the same LLM findings for every dev item; the one whose
-    severity best matches the labelled impact wins (macro-F1, ties -> fewer tokens)."""
+    severity best matches the labelled impact wins (macro-F1, ties -> fewer tokens).
+
+    The comparison is only valid if every finding came from the LLM and every critic call
+    succeeded; otherwise `winner` is None and `inconclusive` says why (a budget or rate limit
+    would otherwise make both candidates fall back to the same rules answer and tie)."""
     rows = _labelled(s, "news", split) + _labelled(s, "filing", split)
     cases = []
     for lab, it, nm in rows:
         bundle = single_bundle(it, nm)
-        finding = _analyse("news" if isinstance(it, NewsItem) else "filing", bundle,
-                           analyst_chain, [])
+        kind = "news" if isinstance(it, NewsItem) else "filing"
+        finding = (cache or {}).get(f"{kind}:{lab.item_id}") or _analyse(kind, bundle, analyst_chain, [])
         cases.append((lab.impact or "none", bundle, finding))
     out: dict[str, Any] = {"n": len(cases), "split": split, "models": {}}
     truth = [c[0] for c in cases]
@@ -179,7 +189,12 @@ def critic_comparison(s: Session, analyst_chain: Sequence[LLMClient],
         }
     ranked = sorted(out["models"].items(),
                     key=lambda kv: (-(kv[1]["severity_macro_f1"] or 0), kv[1]["tokens"]))
-    out["winner"] = ranked[0][0] if ranked and cases else None
+    rules_findings = sum(1 for _, _, f in cases if f.method != "llm")
+    failed = {m: v["failed_calls"] for m, v in out["models"].items() if v["failed_calls"]}
+    reasons = ([f"{rules_findings} of {len(cases)} findings fell back to rules"] if rules_findings else []) + [
+        f"{m}: {n} failed calls" for m, n in failed.items()]
+    out["inconclusive"] = "; ".join(reasons) or None
+    out["winner"] = ranked[0][0] if ranked and cases and not reasons else None
     return out
 
 
@@ -262,6 +277,7 @@ def ops(s: Session, mode: str, days: int = 30) -> dict[str, Any]:
     runs = list(s.scalars(select(Run).where(Run.mode == mode, Run.started_at >= since)))
     counted = [r for r in runs if r.status not in ("skipped_holiday", "too_early", "already_done")]
     ok = [r for r in counted if r.status in ANALYSED]
+    started = [r for r in counted if r.status != "missed_late"]  # GitHub started it in its window
     secs = [(r.finished_at - r.started_at).total_seconds() for r in ok
             if r.finished_at and r.status == "done"]
     llm = [r for r in runs if r.llm_calls]
@@ -272,6 +288,7 @@ def ops(s: Session, mode: str, days: int = 30) -> dict[str, Any]:
         "window_days": days, "runs": len(runs),
         "by_status": dict(Counter(r.status for r in runs)),
         "success_rate": round(len(ok) / len(counted), 4) if counted else None,
+        "success_rate_started": round(len(ok) / len(started), 4) if started else None,
         "median_run_seconds": round(statistics.median(secs)) if secs else None,
         "tokens_per_run": round(statistics.mean(r.tokens_in + r.tokens_out for r in llm)) if llm else None,
         "llm_calls_per_run": round(statistics.mean(r.llm_calls for r in llm), 1) if llm else None,
@@ -317,11 +334,12 @@ def build_report(s: Session, mode: str, *, analyst_chain: Sequence[LLMClient] = 
     rep: dict[str, Any] = {"generated_at": utcnow().isoformat(), "mode": mode,
                            "labels": label_stats(s)}
     say("analysts")
-    rep["news_analyst"] = analyst_eval(s, "news", split, analyst_chain)
-    rep["filings_analyst"] = analyst_eval(s, "filing", split, analyst_chain)
+    cache: dict[str, Finding] = {}
+    rep["news_analyst"] = analyst_eval(s, "news", split, analyst_chain, cache)
+    rep["filings_analyst"] = analyst_eval(s, "filing", split, analyst_chain, cache)
     if critic_candidates:
         say("critic comparison")
-        rep["critic_choice"] = critic_comparison(s, analyst_chain, critic_candidates)
+        rep["critic_choice"] = critic_comparison(s, analyst_chain, critic_candidates, cache=cache)
     say("event study")
     rep["event_study"] = event_study(s, mode)
     rep["operations"] = ops(s, mode)
@@ -378,8 +396,11 @@ def render_markdown(rep: dict[str, Any]) -> str:
                 "| --- | ---: | ---: | ---: | ---: |"]
         out += [f"| {m} | {_num(v['severity_macro_f1'])} | {_pct(v['severity_accuracy'])} | "
                 f"{v['tokens']:,} | {v['failed_calls']} |" for m, v in c["models"].items()]
-        out += ["", f"Decision: **{c['winner'] or 'pending (no dev labels)'}** (highest macro-F1, "
-                "ties go to fewer tokens).", ""]
+        if c.get("inconclusive"):
+            out += ["", f"Decision: **inconclusive** ({c['inconclusive']}); re-run the evaluation.", ""]
+        else:
+            out += ["", f"Decision: **{c['winner'] or 'pending (no dev labels)'}** (highest macro-F1, "
+                    "ties go to fewer tokens).", ""]
     e = rep["event_study"]
     out += ["## Alerts: event study", ""]
     if e["status"] != "ok":
@@ -393,7 +414,9 @@ def render_markdown(rep: dict[str, Any]) -> str:
     o = rep["operations"]
     out += [f"## Operations (last {o['window_days']} days)", "",
             f"- Runs: {o['runs']} ({', '.join(f'{v} {k}' for k, v in sorted(o['by_status'].items()))})",
-            f"- Success rate: {_pct(o['success_rate'])}; median run time: "
+            f"- Success rate: {_pct(o['success_rate'])} of all runs; "
+            f"{_pct(o.get('success_rate_started'))} of runs GitHub started inside their window "
+            "(`missed_late` = the scheduler started it too late); median run time: "
             f"{o['median_run_seconds'] if o['median_run_seconds'] is not None else '–'} s",
             f"- Tokens per run: {o['tokens_per_run'] or '–'}; LLM calls per run: {o['llm_calls_per_run'] or '–'}",
             f"- Approvals expired: {o['approvals_expired']}", ""]

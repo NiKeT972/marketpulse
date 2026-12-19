@@ -254,10 +254,40 @@ def test_report_with_rules_llm_and_critic_choice(demo):
     assert news["n"] == 6 and news["llm"]["direction_accuracy"] == 1.0
     assert news["llm"]["impact_macro_f1"] == 1.0 and "rules" in news
     assert rep["filings_analyst"]["llm"]["event_type_accuracy"] == 1.0
-    assert rep["critic_choice"]["winner"] == "good"
+    assert rep["critic_choice"]["winner"] == "good" and rep["critic_choice"]["inconclusive"] is None
+    assert len(a_model.prompts) <= 9  # at most once per labelled item: the critic reuses findings
     assert rep["event_study"]["status"] == "pending"  # one demo session < 10 trading days
     md = evaluation.render_markdown(rep)
     assert "News analyst" in md and "Decision: **good**" in md and "Not investment advice" in md
+
+
+def test_critic_choice_is_inconclusive_when_calls_fail(demo):
+    """A spent budget made both candidates fall back to the same answer and tie (19 Dec): a
+    comparison with failed calls must not name a winner."""
+    from app.llm import SkipModel
+
+    with session_scope() as s:
+        for n in s.scalars(select(NewsItem).limit(3)):
+            labels.save(s, labels.LabelIn(item_type="news", item_id=n.url_hash,
+                                          true_signal="negative", impact="medium"), "o@x")
+
+    class Spent(FakeChat):
+        def complete_structured(self, prompt, schema):
+            raise SkipModel("run budget spent")
+
+    a_model = FakeChat(lambda p: {"signal": "negative", "impact": "medium", "confidence": 0.7,
+                                  "summary": "s", "cited_ids": [ids_in(p)[0]]})
+    a_model.name = "fake-analyst"
+    ok = FakeChat({"severity": "medium", "direction": "down", "confidence": 0.6,
+                   "headline": "h", "rationale": "r"})
+    spent = Spent(None)
+    spent.name = "spent"
+    with session_scope() as s:
+        rep = evaluation.build_report(s, "demo", analyst_chain=[a_model], split="dev",
+                                      critic_candidates={"ok": [ok], "spent": [spent]})
+    c = rep["critic_choice"]
+    assert c["winner"] is None and "spent: 3 failed calls" in c["inconclusive"]
+    assert "Decision: **inconclusive**" in evaluation.render_markdown(rep)
 
 
 # --- routes ----------------------------------------------------------------------------------

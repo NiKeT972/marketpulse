@@ -48,7 +48,7 @@ function Evaluation({ e }: { e: EvalReport | null }) {
       {e.critic_choice && (
         <div>
           <h3 className="text-sm font-semibold text-navy-900">Critic model (dev set, {e.critic_choice.n} items)</h3>
-          <p className="text-sm">Chosen: <b>{e.critic_choice.winner ?? "pending"}</b>. {Object.entries(e.critic_choice.models).map(([m, v]) => `${m}: F1 ${num(v.severity_macro_f1, 3)}, ${num(v.tokens)} tokens`).join(" · ")}</p>
+          <p className="text-sm">Chosen: <b>{e.critic_choice.inconclusive ? "inconclusive" : e.critic_choice.winner ?? "pending"}</b>{e.critic_choice.inconclusive ? ` (${e.critic_choice.inconclusive})` : ""}. {Object.entries(e.critic_choice.models).map(([m, v]) => `${m}: F1 ${num(v.severity_macro_f1, 3)}, ${num(v.tokens)} tokens`).join(" · ")}</p>
         </div>
       )}
       <div>
