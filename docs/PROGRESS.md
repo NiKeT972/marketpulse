@@ -851,3 +851,7 @@ Owner asked for the project to be about real companies, using Yahoo Finance. Don
 - Newly added stocks already get a champion model from the existing Friday `weekly-backtest`
   (it covers every monitored stock), so no new job was needed.
 - SCHEDULER.md: keep-awake job (ping /health every 10 min, 06:00–21:00 IST weekdays).
+- README: screenshots of the public site at the top (front page, NIFTY 50 board, walkthrough;
+  WebP, about 260 KB in total), taken from this branch with real Yahoo prices. The pipeline panel
+  is left out of the screenshots because the sandbox cannot reach the API and sample numbers would
+  misrepresent it. A short note explains why real-stock AI verdicts stay private.
