@@ -658,3 +658,17 @@ Exit check, still to do (owner):
 1. Label 30 items on the Label page (dev set).
 2. Run the `evaluate` workflow; copy its EVALUATION.md (critic decision) into docs/.
 3. On the live site, ask "Why was LT flagged on 16 Dec?" (citations) and "Should I buy TCS?" (refusal).
+
+## Phase 6/7 cloud checks (19 Dec 2026)
+
+- PR #6 (external-timer dispatch + Phase 7) merged into `main`.
+- `run-post-close` manual, date 2026-12-18: the ETL job applied migration `0004 -> 0005` on Supabase,
+  embedded the new headlines, ETL ok. Run `2026-12-18-post_close-ca28bf1b` done: 6 medium, 8 low,
+  no HIGH, so no approval pause. 22 LLM calls, 0 failed (gpt-oss-20b 16 / 22.5K tokens,
+  gpt-oss-120b 6 / 5.2K).
+- **Email half of the Phase 6 exit check passed:** the owner received the brief
+  "MarketPulse · post-close · 18 Dec · 6 medium" from Resend's test sender, with evidence IDs and
+  method/model per alert. Still open: approving a HIGH alert from the phone (needs a HIGH day).
+- `expire-approvals` (scheduled 20:02 IST, started 00:41 IST by GitHub) failed on five 502s from a
+  sleeping Render service within 80 s. No run was paused, so nothing was missed. curl now retries
+  8 times, 30 s apart.
