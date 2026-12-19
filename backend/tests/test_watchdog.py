@@ -56,6 +56,7 @@ def test_watchdog_command_emails_once_when_missed(db, monkeypatch, capsys):
     out = ConsoleEmailer()
     monkeypatch.setattr("app.emailer.default_emailer", lambda settings: out)
     monkeypatch.setenv("OWNER_EMAIL", "owner@example.com")
+    monkeypatch.setenv("RESEND_API_KEY", "test-key-not-used")  # strict secret check on CI; emailer is faked
     monkeypatch.setenv("MODE", "live")
     from app.config import get_settings
     get_settings.cache_clear()
