@@ -19,6 +19,10 @@ on:
         description: "Only print run / skipped_holiday / missed_late"
         type: boolean
         default: false
+      scheduled:
+        description: "External timer: apply the start window and already_done checks"
+        type: boolean
+        default: false
 
 concurrency:
   group: run-pre-market
@@ -31,4 +35,5 @@ jobs:
       run_type: pre_market
       date: ${{ inputs.date || '' }}
       dry_run: ${{ inputs.dry_run || false }}
+      scheduled: ${{ inputs.scheduled || false }}
     secrets: inherit

@@ -22,6 +22,11 @@ on:
         required: false
         type: boolean
         default: false
+      scheduled:
+        description: "Treat a manual/API dispatch as a cron run (window + already_done checks)"
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -39,7 +44,9 @@ env:
   # Not secret: repository variables (Settings > Secrets and variables > Actions > Variables).
   RESEND_FROM: ${{ vars.RESEND_FROM }}
   DASHBOARD_URL: ${{ vars.DASHBOARD_URL }}
-  SCHEDULED: ${{ github.event_name == 'schedule' && '--scheduled' || '' }}
+  # Cron runs, and dispatches from an external timer (scheduled: true), get the start-window and
+  # already_done checks; a plain manual run does not.
+  SCHEDULED: ${{ (github.event_name == 'schedule' || inputs.scheduled) && '--scheduled' || '' }}
   DATE_ARG: ${{ inputs.date != '' && format('--date {0}', inputs.date) || '' }}
 
 jobs:
@@ -58,6 +65,8 @@ jobs:
           cache: pip
           cache-dependency-path: backend/pyproject.toml
       - run: pip install -e .
+      - name: Database migrations (idempotent)
+        run: python -m app.cli db upgrade
       - name: ETL (attempt 1)
         id: try1
         continue-on-error: true

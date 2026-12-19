@@ -9,6 +9,9 @@
   expire RUN_ID
   expire-overdue
   trace RUN_ID [--no-langsmith]
+  embed backfill                        embed stored news and filings for the chat agent
+  chat "QUESTION" [--demo] [--no-llm]   ask the chat agent from the command line
+  eval run [--llm] [--critic] [--split test|dev|all] [--out FILE] [--demo]
   db upgrade
   seed watchlist
 
@@ -129,6 +132,82 @@ def _etl(a: argparse.Namespace) -> int:
     return 0 if all(o.status != "failed" for o in outs) else 1
 
 
+def _embed(a: argparse.Namespace) -> int:
+    """`embed backfill`: vectors for every stored item that has none (idempotent)."""
+    from app.db.session import session_scope
+    from app.embed import embed_missing, get_embedder
+
+    emb = get_embedder()
+    if emb is None:
+        print("embeddings are switched off (EMBED_ENABLED=false)", file=sys.stderr)
+        return 2
+    total = {"news": 0, "filings": 0}
+    while True:  # in chunks so a long backfill commits as it goes
+        with session_scope() as s:
+            c = embed_missing(s, emb, limit=500)
+        total = {k: total[k] + c[k] for k in total}
+        print(f"embedded {c}", flush=True)
+        if not c["news"] and not c["filings"]:
+            break
+    print(f"done: {total}")
+    return 0
+
+
+def _chat(a: argparse.Namespace) -> int:
+    """`chat "QUESTION"`: the chat agent's answer and citations."""
+    from app.agents import chat_agent
+    from app.db.session import session_scope
+    from app.embed import get_embedder
+    from app.llm_clients import build_chains
+
+    settings = get_settings()
+    mode = "demo" if a.demo else settings.mode
+    chain = [] if a.no_llm or not settings.use_llm else build_chains(settings).chat
+    with session_scope() as s:
+        r = chat_agent.answer(s, a.question, chain=chain, embedder=get_embedder(), mode=mode,
+                              user_email="cli")
+    print(r.answer)
+    print()
+    for c in r.citations:
+        print(f"  [{c['id']}] {c['date']} {c['ticker']}: {c['title']}" + (f"  {c['url']}" if c['url'] else ""))
+    print(f"\n  method={r.method} model={r.model} tickers={r.tickers} dates={r.dates} "
+          f"tokens={r.tokens_in}+{r.tokens_out}")
+    return 0
+
+
+def _eval(a: argparse.Namespace) -> int:
+    """`eval run`: the DESIGN §11 evaluation; stores the report and optionally writes markdown."""
+    from pathlib import Path
+
+    from app import evaluation
+    from app.db.models import EvalReport
+    from app.db.session import session_scope
+    from app.llm_clients import MODEL_CRITIC, MODEL_OVERFLOW, build_chains
+    from app.timeutil import utcnow
+
+    settings = get_settings()
+    mode = "demo" if a.demo else settings.mode
+    analyst: list = []
+    candidates = None
+    if a.llm or a.critic:
+        ch = build_chains(settings)
+        analyst = ch.analyst
+        if a.critic:
+            candidates = {m: [c for c in ch.critic if c.name == m] for m in (MODEL_CRITIC, MODEL_OVERFLOW)}
+            candidates = {m: c for m, c in candidates.items() if c}
+    split = None if a.split == "all" else a.split
+    with session_scope() as s:
+        rep = evaluation.build_report(s, mode, analyst_chain=analyst, critic_candidates=candidates,
+                                      split=split, progress=lambda m: print(f"... {m}", flush=True))
+        s.add(EvalReport(created_at=utcnow(), mode=mode, report=rep))
+    md = evaluation.render_markdown(rep)
+    print(md)
+    if a.out:
+        Path(a.out).write_text(md)
+        print(f"written to {a.out}")
+    return 0
+
+
 def _forecast(a: argparse.Namespace) -> int:
     """`forecast backtest`: rolling backtest per ticker, printed as a model x ticker table."""
     import time
@@ -223,6 +302,22 @@ def main(argv: list[str] | None = None) -> int:
     fb.add_argument("--oos", type=int, default=500, help="out-of-sample sessions")
     fb.add_argument("--out", default=None, help="write the table to this markdown file")
 
+    em = sub.add_parser("embed", help="embeddings for the chat agent")
+    em.add_argument("action", choices=["backfill"])
+
+    ch = sub.add_parser("chat", help="ask the chat agent")
+    ch.add_argument("question")
+    ch.add_argument("--demo", action="store_true", help="fictional companies only")
+    ch.add_argument("--no-llm", action="store_true", help="rules answer only")
+
+    ev = sub.add_parser("eval", help="evaluation scripts (DESIGN §11)")
+    ev.add_argument("action", choices=["run"])
+    ev.add_argument("--llm", action="store_true", help="also score the LLM analysts (uses tokens)")
+    ev.add_argument("--critic", action="store_true", help="compare critic models on the dev set")
+    ev.add_argument("--split", choices=["test", "dev", "all"], default="test")
+    ev.add_argument("--out", default=None, help="write the markdown report here")
+    ev.add_argument("--demo", action="store_true", help="fictional companies only")
+
     xd = sub.add_parser("export-demo", help="write the demo site's static data (fictional companies)")
     xd.add_argument("--out", default="../web/public/demo")
     xd.add_argument("--date", type=date.fromisoformat, default=None)
@@ -262,6 +357,12 @@ def main(argv: list[str] | None = None) -> int:
         return _etl(a)
     if a.cmd == "trace":
         return _print_trace(a.run_id, langsmith=not a.no_langsmith)
+    if a.cmd == "embed":
+        return _embed(a)
+    if a.cmd == "chat":
+        return _chat(a)
+    if a.cmd == "eval":
+        return _eval(a)
     if a.cmd == "forecast":
         return _forecast(a)
     if a.cmd == "export-demo":

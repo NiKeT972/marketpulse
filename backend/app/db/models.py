@@ -302,6 +302,38 @@ class Label(Base):
     impact: Mapped[str | None] = mapped_column(String(20))
     event_type: Mapped[str | None] = mapped_column(String(40))
     labelled_at: Mapped[datetime] = mapped_column(UTCDateTime)
+    split: Mapped[str] = mapped_column(String(10), default="test", server_default="test")  # dev|test
+    labelled_by: Mapped[str | None] = mapped_column(String(200))
+    note: Mapped[str | None] = mapped_column(Text)
+
+
+class ChatLog(Base):
+    """One question to the chat agent and what it answered (Phase 7)."""
+
+    __tablename__ = "chat_log"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    asked_at: Mapped[datetime] = mapped_column(UTCDateTime, index=True)
+    user_email: Mapped[str | None] = mapped_column(String(200))
+    question: Mapped[str] = mapped_column(Text)
+    answer: Mapped[str] = mapped_column(Text)
+    cited_ids: Mapped[list[str]] = mapped_column(ARRAY(Text), default=list)
+    method: Mapped[str] = mapped_column(String(20))
+    model: Mapped[str | None] = mapped_column(String(80))
+    tokens_in: Mapped[int] = mapped_column(Integer, default=0)
+    tokens_out: Mapped[int] = mapped_column(Integer, default=0)
+    refused: Mapped[bool] = mapped_column(Boolean, default=False)
+
+
+class EvalReport(Base):
+    """One run of the evaluation scripts (DESIGN §11); the Metrics page shows the latest."""
+
+    __tablename__ = "eval_reports"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, index=True)
+    mode: Mapped[str] = mapped_column(String(10))
+    report: Mapped[dict] = mapped_column(JSONB)
 
 
 class AppUser(Base):

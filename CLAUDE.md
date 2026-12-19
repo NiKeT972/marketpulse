@@ -66,6 +66,11 @@ Scheduled runs: GitHub Actions (never an in-process scheduler). API: Render free
 - `make backtest` / `python -m app.cli forecast backtest [--ticker T1,T2] [--oos 500] [--out FILE]`
   — rolling volatility backtest, champion per ticker, table (writes docs/EVALUATION.md via make)
 
+- `make embed` / `python -m app.cli embed backfill` — embed stored items missing a vector (ETL also does it)
+- `python -m app.cli chat "Why was INFY flagged on 10 Dec?" [--demo] [--no-llm]` — the chat agent from the shell
+- `make evaluate` / `python -m app.cli eval run [--llm] [--critic] [--split dev|test|all] [--out FILE] [--demo]`
+  — DESIGN §11 report (analysts vs rules on the owner's labels, critic choice on the dev set, event
+  study, ops, forecasting); stored in eval_reports for the Metrics page. Cloud: the `evaluate` workflow
 - `make demo-export` / `python -m app.cli export-demo --out ../web/public/demo` — static JSON for the
   public demo site (fresh database recommended; fictional companies only)
 - `make web-install`, `make web-dev`, `make web-test` — dashboard (web/, Next.js); `NEXT_PUBLIC_DEMO=1`

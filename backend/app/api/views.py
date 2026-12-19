@@ -263,5 +263,29 @@ def metrics(s: Session, mode: str, days: int = 30) -> dict[str, Any]:
         "llm_calls_per_run": round(sum(r.llm_calls for r in finished) / len(finished), 1)
         if finished else None,
         "backtest": {"window_end": _iso(latest_window), "rows": table},
-        "analyst_accuracy": None,  # Phase 7: needs the labelled dev set
+        "evaluation": _latest_eval(s, mode),
     }
+
+
+def _latest_eval(s: Session, mode: str) -> dict[str, Any] | None:
+    """The latest evaluation report (written by `cli eval run`), trimmed for the Metrics page."""
+    from sqlalchemy.exc import ProgrammingError
+
+    from app.db.models import EvalReport
+
+    try:
+        with s.begin_nested():  # a database not yet migrated to 0005 must not break /metrics
+            row = s.scalar(select(EvalReport).where(EvalReport.mode == mode)
+                           .order_by(EvalReport.created_at.desc()).limit(1))
+    except ProgrammingError:
+        return None
+    if row is None:
+        return None
+    rep = dict(row.report)
+    for key in ("news_analyst", "filings_analyst"):
+        for system in ("rules", "llm"):
+            if isinstance(rep.get(key, {}).get(system), dict):
+                rep[key][system] = {k: v for k, v in rep[key][system].items()
+                                    if k != "impact_confusion"}
+    rep["created_at"] = row.created_at.isoformat()
+    return rep
