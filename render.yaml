@@ -32,9 +32,12 @@ services:
         sync: false
       - key: DASHBOARD_URL         # link at the bottom of emailed briefs
         sync: false
+      - key: GROQ_API_KEY          # chat answers (without it /chat lists items by rules only)
+        sync: false
       # Add these by hand in the Render dashboard only when you have a real value. Never fill
       # them with placeholders: a placeholder SUPABASE_JWT_SECRET would be accepted as a key.
       #   SUPABASE_JWT_SECRET  legacy HS256 secret, only if the project still uses it
       #   LANGSMITH_API_KEY    traces of approvals/resumes
       #   RESEND_API_KEY       email of briefs sent after an approval
       #   RESEND_FROM          sender on a verified domain; default is Resend's test sender
+      #   GEMINI_API_KEY       chat's last overflow model
