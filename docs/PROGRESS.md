@@ -818,3 +818,16 @@ Owner asked for the project to be about real companies, using Yahoo Finance. Don
   NIFTY 50 with search (disabled when full). Stocks shows monitored stocks only. Links encode
   symbols such as M&M.
 - Tests: 199 backend (new: the cap and rollback, the public list, the history fill), 17 web.
+
+### Public site: live pipeline panel, walkthrough wording, links between sites (19 Dec 2026)
+
+- `/metrics` gains `latest_run`: run type, session date, status, stocks analysed and how many were
+  flagged (medium or high). Totals only, never tickers or verdicts (test asserts no ticker leaks).
+- Public front page: "The real pipeline, running" panel from a new `/api/pipeline-status` route
+  (Vercel server, cached 10 min, refreshed in the background with a 50 s wait for Render to wake).
+  If the API cannot be reached it says "Status unavailable" rather than inventing numbers.
+- Wording: "Open the interactive demo" → "Walk through a full run"; the nav badge "Demo" →
+  "Walkthrough". The four companies stay clearly labelled fictional.
+- Footer: the public site links "Owner sign-in →" to the dashboard's login; the dashboard links
+  "Public site →". URLs live in `web/lib/sites.ts` (env-overridable).
+- Tests: 199 backend, 18 web.

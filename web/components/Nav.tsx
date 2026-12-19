@@ -49,7 +49,7 @@ export default function Nav() {
           <Link href="/" className="flex items-center gap-2.5 text-ink no-underline hover:no-underline">
             <Mark className="h-4 w-7 text-ink" />
             <span className="ticker text-lg sm:text-xl">MarketPulse</span>
-            {DEMO && <span className="rounded-full bg-pine-wash px-2 py-0.5 text-xs font-medium text-pine">Demo</span>}
+            {DEMO && <span className="rounded-full bg-pine-wash px-2 py-0.5 text-xs font-medium text-pine">Walkthrough</span>}
           </Link>
 
           <nav aria-label="Main" className="hidden flex-1 items-center gap-0.5 lg:flex">
@@ -92,7 +92,7 @@ export default function Nav() {
       </div>
       {DEMO && path !== "/" && (
         <p className="mx-auto mt-2 max-w-6xl text-center text-xs text-mute">
-          Demo: four fictional companies and made-up news. Nothing here is a real stock.
+          Walkthrough of a full run on four fictional companies with made-up news. Nothing here is a real stock or a real alert.
         </p>
       )}
     </header>

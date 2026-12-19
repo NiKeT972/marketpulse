@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { PUBLIC_API } from "@/lib/sites";
 import { analyse, parseYahooChart, NIFTY50, type Listing, type StockStat } from "@/lib/market";
 
 // Real end-of-day prices for the NIFTY 50, fetched server-side from Yahoo Finance and cached for
@@ -27,13 +28,12 @@ async function fetchOne(symbol: string): Promise<{ closes: number[]; days: strin
 }
 
 // Which stocks the private pipeline monitors (symbols only, from the API's public /monitored).
-// The Render free tier can be asleep, so this waits a little and otherwise keeps the default 15.
-const API = (process.env.MARKETPULSE_API_URL ?? process.env.NEXT_PUBLIC_API_BASE_URL
-  ?? "https://marketpulse-api-liie.onrender.com").replace(/\/+$/, "");
+// The Render free tier can be asleep (~50 s to wake); this runs in the background revalidation,
+// so waiting costs visitors nothing. On failure the default 15 are kept.
 
 async function monitoredSymbols(): Promise<Set<string> | null> {
   try {
-    const res = await fetch(`${API}/monitored`, { next: { revalidate: 1800 }, signal: AbortSignal.timeout(15000) });
+    const res = await fetch(`${PUBLIC_API}/monitored`, { next: { revalidate: 1800 }, signal: AbortSignal.timeout(50000) });
     if (!res.ok) return null;
     const body = (await res.json()) as { symbols?: unknown };
     return Array.isArray(body.symbols) ? new Set(body.symbols.filter((x): x is string => typeof x === "string")) : null;

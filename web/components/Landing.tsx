@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { HeroStack, MarketGrid } from "./LiveMarket";
+import LivePipeline from "./LivePipeline";
 
 const REPO = "https://github.com/NiKeT972/marketpulse";
 
@@ -43,14 +44,16 @@ export default function Landing() {
             person before any high alert goes out.
           </p>
           <div className="mt-8 flex flex-wrap gap-3">
-            <Link href="/today" className="btn-primary px-6 text-base">Open the interactive demo</Link>
+            <Link href="/today" className="btn-primary px-6 text-base">Walk through a full run</Link>
             <a href={REPO} className="btn-ghost px-6 text-base" target="_blank" rel="noopener noreferrer">View the code</a>
           </div>
-          <p className="mt-5 max-w-xl text-sm text-mute">Live prices and ranges for all NIFTY 50 stocks below. The interactive demo replays a full run on four fictional companies, because publishing AI alerts on real stocks would cross into advice. Educational project. Not investment advice.</p>
+          <p className="mt-5 max-w-xl text-sm text-mute">Live prices and ranges for all NIFTY 50 stocks below. The walkthrough replays a full run on four fictional companies, because publishing AI alerts on real stocks would cross into advice. Educational project. Not investment advice.</p>
         </div>
 
         <HeroStack />
       </section>
+
+      <LivePipeline />
 
       {/* Real stocks, live from Yahoo Finance */}
       <section id="market">
@@ -129,10 +132,10 @@ export default function Landing() {
         style={{ background: "radial-gradient(800px 300px at 50% 0%, #2b7a6e, var(--color-pine-deep))", boxShadow: "var(--shadow-3)" }}>
         <h2 className="font-cond text-3xl font-semibold tracking-tight text-white sm:text-4xl">See a run end to end</h2>
         <p className="mx-auto mt-4 max-w-xl text-white/80">
-          The interactive demo is a full run of the pipeline on four fictional companies, paused at the approval gate.
+          The walkthrough is a full run of the pipeline on four fictional companies, paused at the approval gate.
         </p>
         <div className="mt-8 flex flex-wrap justify-center gap-3">
-          <Link href="/today" className="btn bg-white px-6 text-base text-pine-deep shadow-lg hover:bg-white/90 hover:no-underline">Open the interactive demo</Link>
+          <Link href="/today" className="btn bg-white px-6 text-base text-pine-deep shadow-lg hover:bg-white/90 hover:no-underline">Walk through a full run</Link>
           <a href={`${REPO}/blob/main/docs/ARCHITECTURE.md`} target="_blank" rel="noopener noreferrer"
             className="btn border border-white/30 px-6 text-base text-white hover:bg-white/10 hover:no-underline">Read the architecture</a>
         </div>
