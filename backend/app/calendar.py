@@ -57,6 +57,11 @@ def previous_trading_day(d: date) -> date:
     return cur
 
 
+def latest_trading_day(d: date) -> date:
+    """`d` if NSE trades on it, else the last trading day before it."""
+    return d if is_trading_day(d) else previous_trading_day(d)
+
+
 def trading_days(start: date, end: date) -> list[date]:
     """All trading days in [start, end]."""
     out, cur = [], start

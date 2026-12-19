@@ -2,8 +2,8 @@
 
 High alerts are included as alerts only once approved (the approval gate is a publishing gate).
 Alerts whose fingerprint is already in `alert_log` are listed as already sent, never re-sent (F8).
-Every brief ends with the not-advice footer. Resend delivery arrives in Phase 6; until then the
-console emailer is used.
+Every brief ends with the not-advice footer. Delivery uses Resend when `RESEND_API_KEY` is set,
+else the console emailer (`app.emailer`).
 """
 
 from __future__ import annotations

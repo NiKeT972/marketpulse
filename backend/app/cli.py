@@ -378,7 +378,13 @@ def main(argv: list[str] | None = None) -> int:
 
     if a.cmd == "run":
         mode = "demo" if a.demo else get_settings().mode
-        o = runner.start_run(a.type, mode=mode, today=a.date, skip_etl=a.skip_etl,
+        today = a.date
+        if mode == "demo" and today is None and not a.scheduled:
+            # A demo tried on a weekend or holiday should still show a run, not "skipped".
+            from app.calendar import ist_date, latest_trading_day
+            from app.timeutil import utcnow
+            today = latest_trading_day(ist_date(utcnow()))
+        o = runner.start_run(a.type, mode=mode, today=today, skip_etl=a.skip_etl,
                              scheduled=a.scheduled)
         _print_outcome(o)
         if o.status not in ("skipped_holiday", "missed_late", "too_early", "already_done"):

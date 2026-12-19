@@ -33,7 +33,8 @@
 | 4 | exit check passed, awaiting review | `phase 4: ...` | models swapped to gpt-oss/Qwen/Gemini 3.5 (owner approved) |
 | 5 | exit check passed (18 Dec), awaiting review | `phase 5: ...` | approve over the Render API worked; scheduling fix merged (PR #4) |
 | 6 | deployed (Vercel, Render); exit check pending (phone approval + email) | `phase 6: ...` | dashboard, email, demo site |
-| 7 | code done and tested; exit check needs the owner's 30 labels + `evaluate` run | `phase 7: ...` | started before 6's exit check (owner approved, 18 Dec) |
+| 7 | exit check passed (19 Dec), awaiting review | `phase 7: ...` | started before 6's exit check (owner approved, 18 Dec) |
+| 8 | README, ARCHITECTURE, secret scan done (19 Dec); repo public + pin are the owner's steps | `phase 8: ...` | |
 
 ## Phase 1: core fixes (3 Dec 2026)
 
@@ -695,5 +696,43 @@ Ops now also shows success among runs GitHub started inside their window (8 of 1
   21.5K). Recorded in docs/EVALUATION.md with the small-sample caveats (no `high` labels in the dev
   set). The owner approved switching (19 Dec): critic chain is now Qwen 3.8 27B -> gpt-oss-120b ->
   Gemini -> rules; chat stays gpt-oss-120b first (the evaluation compared critics only).
-- Still to see on the live site: chat citing a verdict and refusing "should I buy X?" (verified
-  locally against live data on 18 Dec).
+- **Live chat (19 Dec), exit check passed:** "Why was LT flagged on 16 Dec?" answered by
+  openai/gpt-oss-120b citing the LT high verdict of 16 Dec and the NSE filing on A. M. Naik;
+  "Should I buy TCS?" got the fixed refusal with no model call. First try showed "Listed by rules":
+  Render had no `GROQ_API_KEY` (render.yaml never listed it). The owner added a new key in Render;
+  render.yaml now lists it.
+
+**Phase 7: exit check passed (19 Dec 2026).**
+
+## Phase 8 — v1 launch (19 Dec 2026)
+
+- **README.md**: pitch, architecture and agent-workflow diagrams (mermaid, both checked to render
+  with mermaid 11), design choices, results pulled from docs/EVALUATION.md (pending items marked
+  pending), the 3-command demo, stack, limits, layout, not-advice note.
+- **docs/ARCHITECTURE.md**: the system as built (run lifecycle, ETL, forecasting, graph, LLM
+  layer, API routes, chat, evaluation, data model, security) and a table of where it departs from
+  DESIGN.md.
+- **Secret scan**: gitleaks 8.21.2 over all branches (`--log-opts=--all`): 34 commits, **no leaks**.
+  A pattern search of every patch for Groq, Gemini, LangSmith, Resend, OpenAI, Supabase secret,
+  GitHub token, JWT and Postgres-password URLs found nothing. The owner's email was written in
+  docs/BUILD_SPEC.md (an `OWNER_EMAIL=` example); replaced with `you@example.com`. It remains in
+  older commits of that file and in commit author metadata, which is normal for GitHub;
+  rewriting history was not done (owner's call).
+- Stale docstrings ("arrives in Phase 6/7") fixed.
+
+Résumé bullets (numbers from docs/EVALUATION.md, 19 Dec 2026):
+
+1. Built MarketPulse, a multi-agent LangGraph system (LLM news/filings analysts, code-based quant
+   analyst, critic agent, human approval gate with Postgres-checkpointed resume) that monitors 15
+   NSE stocks twice daily on free tiers (GitHub Actions, Render, Vercel, Supabase); about 29K LLM
+   tokens and a 3-minute median per run, 196 backend tests.
+2. Evaluated the LLM analysts against a keyword baseline on blind owner labels: 77.1% vs 60.0%
+   direction accuracy and 0.470 vs 0.241 impact macro-F1 (n = 35); chose the critic model on a
+   30-item dev set (Qwen 3.8 27B, 0.413 vs 0.359 severity macro-F1 with 17% fewer tokens than
+   gpt-oss-120b).
+3. Engineered a daily ETL pipeline with 12 data-quality checks and a no-look-ahead rolling
+   backtest of 5 volatility models (EWMA, GARCH, GJR-GARCH, LightGBM-HAR, historical) over 500
+   sessions × 15 tickers; EWMA led on mean QLIKE (0.420) with a 4.9% VaR95 breach rate and 0/15
+   Kupiec rejections, and a per-ticker champion drives the quant alerts.
+
+Owner steps to finish: make the repo public, pin it, link it from the portfolio site.

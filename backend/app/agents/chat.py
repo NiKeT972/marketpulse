@@ -1,4 +1,4 @@
-"""Chat guardrail (fault F19). The retrieval chat graph itself arrives in Phase 7.
+"""Chat guardrail (fault F19). The retrieval chat agent is `app.agents.chat_agent`.
 
 Questions that ask for buy/sell/hold calls, targets, timing or sizing get a fixed refusal and never
 reach a model.

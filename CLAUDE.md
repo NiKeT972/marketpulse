@@ -47,7 +47,7 @@ Scheduled runs: GitHub Actions (never an in-process scheduler). API: Render free
 - `make install` — create .venv and install backend with dev extras
 - `make dev-db` — start local Postgres + pgvector (docker compose) and migrate both databases
 - `make test` — run pytest
-- `make demo` — one demo post-close run
+- `make demo` — one demo post-close run (on a weekend or holiday: the latest trading day)
 - `python -m app.cli run --type pre_market|post_close [--demo] [--date YYYY-MM-DD]` (from backend/)
 - `python -m app.cli resume RUN_ID --approve T1 --reject T2 [--by EMAIL]`
 - `python -m app.cli expire RUN_ID`
