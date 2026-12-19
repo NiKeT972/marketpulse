@@ -1,16 +1,7 @@
 import Link from "next/link";
-import RangeGauge from "./RangeGauge";
-import { SeverityBadge } from "./Severity";
-import type { Shock } from "@/lib/insight";
+import { HeroStack, MarketGrid } from "./LiveMarket";
 
 const REPO = "https://github.com/NiKeT972/marketpulse";
-
-/* The four fictional demo companies, as the demo's 3 Dec post-close run saw them. */
-const STACK: { t: string; name: string; s: Shock | null; sev: string; line: string }[] = [
-  { t: "BHARATFIN", name: "Bharat Finance", s: { movePct: -7.7, sigmaPct: 1.7, ratio: 4.7, model: "EWMA" }, sev: "high", line: "Fell 7.7%, 4.7× a typical day. Regulator penalty in the news." },
-  { t: "ACMEINFRA", name: "Acme Infrastructure", s: { movePct: 3.7, sigmaPct: 1.2, ratio: 3.1, model: "EWMA" }, sev: "medium", line: "Rose 3.7% on a ₹1,850 crore order win." },
-  { t: "VAYUMOTORS", name: "Vayu Motors", s: { movePct: 0.4, sigmaPct: 1.5, ratio: 0.3, model: "EWMA" }, sev: "none", line: "Inside its normal range." },
-];
 
 const STEPS = [
   ["Load and check", "Prices, NSE filings and news land in Postgres. Twelve data-quality checks run before anything reads them."],
@@ -52,38 +43,23 @@ export default function Landing() {
             person before any high alert goes out.
           </p>
           <div className="mt-8 flex flex-wrap gap-3">
-            <Link href="/today" className="btn-primary px-6 text-base">Open the live demo</Link>
+            <Link href="/today" className="btn-primary px-6 text-base">Open the interactive demo</Link>
             <a href={REPO} className="btn-ghost px-6 text-base" target="_blank" rel="noopener noreferrer">View the code</a>
           </div>
-          <p className="mt-5 text-sm text-mute">Educational project. Not investment advice. The demo uses four fictional companies.</p>
+          <p className="mt-5 max-w-xl text-sm text-mute">Live prices for the 15 real stocks it watches. The interactive demo replays a full run on four fictional companies, because publishing AI alerts on real stocks would cross into advice. Educational project. Not investment advice.</p>
         </div>
 
-        <div className="relative mx-auto w-full max-w-xl" style={{ perspective: "1400px" }} aria-label="Example: three stocks on the range gauge">
-          <div className="space-y-4 [--shift:6px] [--tilt:-8deg] sm:[--shift:18px] sm:[--tilt:-16deg]"
-            style={{ transform: "rotateX(14deg) rotateY(var(--tilt)) rotateZ(2deg)", transformStyle: "preserve-3d" }}>
-            {STACK.map((r, i) => (
-              <div key={r.t} className="rounded-2xl border border-white/80 bg-surface p-5"
-                style={{
-                  boxShadow: i === 0 ? "var(--shadow-3)" : "var(--shadow-2)",
-                  transform: `translateZ(${i === 0 ? 70 : 30 - i * 15}px) translateX(calc(var(--shift) * ${i}))`,
-                  animation: `rise 0.8s ${0.15 + i * 0.12}s cubic-bezier(0.2,0.8,0.2,1) both`,
-                }}>
-                <div className="flex items-baseline justify-between gap-3">
-                  <span><span className="ticker text-xl">{r.t}</span> <span className="text-sm text-mute">{r.name}</span></span>
-                  <SeverityBadge s={r.sev} />
-                </div>
-                <RangeGauge shock={r.s} className="mt-3" />
-                <p className="mt-2 text-sm text-ink-2">{r.line}</p>
-                {i === 0 && (
-                  <div className="mt-4 grid grid-cols-2 gap-2">
-                    <span className="btn-primary pointer-events-none">Approve</span>
-                    <span className="btn-ghost pointer-events-none">Reject</span>
-                  </div>
-                )}
-              </div>
-            ))}
-          </div>
-        </div>
+        <HeroStack />
+      </section>
+
+      {/* Real stocks, live from Yahoo Finance */}
+      <section id="market">
+        <h2 className="font-cond text-3xl font-semibold tracking-tight">The 15 NSE stocks it watches, live</h2>
+        <p className="mt-3 max-w-2xl text-ink-2">
+          Real end-of-day prices from Yahoo Finance. Each gauge shows the last day&apos;s move against the range
+          MarketPulse expected from earlier days. Moves outside it are what the private dashboard investigates.
+        </p>
+        <div className="mt-10"><MarketGrid /></div>
       </section>
 
       {/* How a run works: a real sequence, so it is numbered. */}
@@ -152,10 +128,10 @@ export default function Landing() {
         style={{ background: "radial-gradient(800px 300px at 50% 0%, #2b7a6e, var(--color-pine-deep))", boxShadow: "var(--shadow-3)" }}>
         <h2 className="font-cond text-3xl font-semibold tracking-tight text-white sm:text-4xl">See a run end to end</h2>
         <p className="mx-auto mt-4 max-w-xl text-white/80">
-          The demo is a real run of the pipeline on four fictional companies, paused at the approval gate.
+          The interactive demo is a full run of the pipeline on four fictional companies, paused at the approval gate.
         </p>
         <div className="mt-8 flex flex-wrap justify-center gap-3">
-          <Link href="/today" className="btn bg-white px-6 text-base text-pine-deep shadow-lg hover:bg-white/90 hover:no-underline">Open the live demo</Link>
+          <Link href="/today" className="btn bg-white px-6 text-base text-pine-deep shadow-lg hover:bg-white/90 hover:no-underline">Open the interactive demo</Link>
           <a href={`${REPO}/blob/main/docs/ARCHITECTURE.md`} target="_blank" rel="noopener noreferrer"
             className="btn border border-white/30 px-6 text-base text-white hover:bg-white/10 hover:no-underline">Read the architecture</a>
         </div>

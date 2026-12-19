@@ -7,6 +7,7 @@ import { scale, bandPath } from "./chart.ts";
 import { authBaseUrl } from "./authurl.ts";
 import { citationHref, splitCitations } from "./chat.ts";
 import { parseShock, parseRationale, gaugePosition, shockFor } from "./insight.ts";
+import { analyse, ewmaSigmas, parseYahooChart } from "./market.ts";
 
 test("brief: headings, lists, rules and inline marks", () => {
   const blocks = parseBrief("# Title\n\n## High\n- **NTPC**: _event_ seen\n- b\n---\nEducational project. Not investment advice.");
@@ -96,4 +97,30 @@ test("insight: headline loses a leading ticker only", async () => {
   const { dropTicker } = await import("./insight.ts");
   assert.equal(dropTicker("BHARATFIN fell 7.7%, 4.7× usual.", "BHARATFIN"), "Fell 7.7%, 4.7× usual.");
   assert.equal(dropTicker("Regulator fines BHARATFIN", "BHARATFIN"), "Regulator fines BHARATFIN");
+});
+
+test("market: EWMA sigma uses no look-ahead", () => {
+  const r = Array.from({ length: 40 }, (_, i) => Math.sin(i) * 1.5);
+  const a = ewmaSigmas(r);
+  const b = ewmaSigmas([...r.slice(0, -1), 25]); // a shock on the last day
+  assert.equal(a.length, r.length - 20 + 1);
+  assert.deepEqual(a.slice(0, -1), b.slice(0, -1)); // every forecast up to the last day is unchanged
+  assert.ok(b[b.length - 1] > a[a.length - 1]); // only the next-day forecast reacts
+});
+
+test("market: analyse flags a big last move against the earlier range", () => {
+  const closes = Array.from({ length: 60 }, (_, i) => 100 * (1 + 0.004 * Math.sin(i)));
+  closes.push(closes[closes.length - 1] * 0.92); // an 8% fall
+  const days = closes.map((_, i) => `2026-01-${String((i % 28) + 1).padStart(2, "0")}`);
+  const s = analyse("X", "X Ltd", closes, days)!;
+  assert.equal(s.movePct, -8);
+  assert.ok(s.ratio > 5 && s.next.lower < s.close && s.next.upper > s.close);
+  assert.equal(s.closes.length, 60);
+  assert.equal(analyse("X", "X", [1, 2, 3], ["a", "b", "c"]), null);
+});
+
+test("market: Yahoo chart parsing skips null closes and dates in IST", () => {
+  const p = parseYahooChart({ chart: { result: [{ timestamp: [1797588560, 1797674960], indicators: { quote: [{ close: [1246, null] }] } }] } });
+  assert.deepEqual(p, { closes: [1246], days: ["2026-12-18"] });
+  assert.equal(parseYahooChart({}), null);
 });
