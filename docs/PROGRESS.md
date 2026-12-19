@@ -770,3 +770,21 @@ Owner feedback: "make it better, more 3D, dynamic and spaced out", and wanted a 
   dot) and the dot travels from zero to the day's move. Reduced motion turns all of it off.
 - More space: larger headings, taller rows, wider gaps between sections.
 - Checked: 11 pages × desktop and iPhone 13, no console errors, no sideways scroll on the phone.
+
+### Real stocks on the public site (19 Dec 2026)
+
+Owner asked for the project to be about real companies, using Yahoo Finance. Done as option A
+(real data, no AI alerts in public; DESIGN §9.4 keeps live alerts private):
+
+- `web/app/api/market/route.ts`: a Vercel server route that fetches 6 months of daily closes for
+  the 15 real watchlist stocks from Yahoo Finance's chart API (query1, then query2), cached 30 min.
+  One stock failing only drops that stock.
+- `web/lib/market.ts`: EWMA (λ = 0.94) σ in code, one step ahead with no look-ahead (test proves
+  a shock on the last day changes no earlier forecast), the last move in σ units and the next
+  session's ±2σ range. Tests: 14 web tests pass.
+- Front page: the 3D hero stack shows the three real stocks with the biggest move against their
+  usual range; a new section shows all 15 with sparklines and gauges. Labels are statistical
+  ("Outside its usual range"), never severity or approval. The fictional companies remain only in
+  the interactive demo (rule 10: no invented news about real firms).
+- Checked locally against Yahoo: all 15 stocks for 18 Dec; Sun Pharma +4.6% = 2.8σ (the live
+  18 Dec run also flagged SUNPHARMA medium).
