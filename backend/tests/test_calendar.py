@@ -105,3 +105,12 @@ def test_scheduled_runs_outside_the_window_are_too_early():
     # Manual runs (workflow_dispatch, CLI) are never held back by the window.
     assert schedule_check("post_close", datetime(2026, 12, 16, 5, 3, tzinfo=utc),
                           scheduled=False)[0] == "run"
+
+
+def test_latest_trading_day_steps_back_over_weekends_and_holidays():
+    from app.calendar import latest_trading_day
+
+    assert latest_trading_day(date(2026, 12, 18)) == date(2026, 12, 18)  # Friday
+    assert latest_trading_day(date(2026, 12, 19)) == date(2026, 12, 18)  # Saturday
+    assert latest_trading_day(date(2026, 12, 20)) == date(2026, 12, 18)  # Sunday
+    assert latest_trading_day(date(2026, 12, 25)) == date(2026, 12, 24)  # Christmas, an NSE holiday
