@@ -1,7 +1,7 @@
 """Structured LLM calls with retry, overflow and rules fallback.
 
-`call_structured` walks a chain of clients (analysts: gpt-oss-20b -> Qwen -> Gemini; critic and
-chat: gpt-oss-120b -> Qwen -> Gemini; see `app.llm_clients`). Each client is retried with exponential backoff;
+`call_structured` walks a chain of clients (analysts: gpt-oss-20b -> Qwen -> Gemini; critic:
+Qwen -> gpt-oss-120b -> Gemini; chat: gpt-oss-120b -> Qwen -> Gemini; see `app.llm_clients`). Each client is retried with exponential backoff;
 a client that raises `SkipModel` (per-run token budget spent, daily cap hit, no key) is skipped
 at once. When every client fails, the rules function produces the result. The returned
 `LLMResult` records which `method` and `model` produced the value and one `CallRecord` per attempt,

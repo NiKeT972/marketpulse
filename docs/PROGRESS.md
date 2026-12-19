@@ -685,3 +685,15 @@ the comparison reuses the analyst findings instead of calling again, and a compa
 rules-fallback finding or failed call reports **inconclusive** instead of a winner (test added).
 Ops now also shows success among runs GitHub started inside their window (8 of 17 were
 `missed_late`, a scheduler problem, not a pipeline failure).
+
+### Phase 7 exit check (19 Dec 2026)
+
+- 30 dev-set labels saved by the owner on the live Label page (35 in total).
+- `evaluate` #2 (after PR #7): 0 failed calls. News analyst LLM vs rules on 35 labels: direction
+  77.1% vs 60.0%, impact macro-F1 0.470 vs 0.241. **Critic choice on the 30 dev items:
+  qwen/qwen3.8-27b** (severity macro-F1 0.413, 17.8K tokens) over openai/gpt-oss-120b (0.359,
+  21.5K). Recorded in docs/EVALUATION.md with the small-sample caveats (no `high` labels in the dev
+  set). The owner approved switching (19 Dec): critic chain is now Qwen 3.8 27B -> gpt-oss-120b ->
+  Gemini -> rules; chat stays gpt-oss-120b first (the evaluation compared critics only).
+- Still to see on the live site: chat citing a verdict and refusing "should I buy X?" (verified
+  locally against live data on 18 Dec).
