@@ -182,7 +182,7 @@ def _eval(a: argparse.Namespace) -> int:
     from app import evaluation
     from app.db.models import EvalReport
     from app.db.session import session_scope
-    from app.llm_clients import MODEL_CRITIC, MODEL_OVERFLOW, build_chains
+    from app.llm_clients import MODEL_LARGE, MODEL_OVERFLOW, build_chains
     from app.timeutil import utcnow
 
     settings = get_settings()
@@ -196,7 +196,7 @@ def _eval(a: argparse.Namespace) -> int:
             "budget_analyst_tokens": b, "budget_critic_tokens": b, "budget_overflow_tokens": b}))
         analyst = ch.analyst
         if a.critic:
-            candidates = {m: [c for c in ch.critic if c.name == m] for m in (MODEL_CRITIC, MODEL_OVERFLOW)}
+            candidates = {m: [c for c in ch.critic if c.name == m] for m in (MODEL_LARGE, MODEL_OVERFLOW)}
             candidates = {m: c for m, c in candidates.items() if c}
     split = None if a.split == "all" else a.split
     with session_scope() as s:

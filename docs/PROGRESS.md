@@ -693,7 +693,7 @@ Ops now also shows success among runs GitHub started inside their window (8 of 1
   77.1% vs 60.0%, impact macro-F1 0.470 vs 0.241. **Critic choice on the 30 dev items:
   qwen/qwen3.8-27b** (severity macro-F1 0.413, 17.8K tokens) over openai/gpt-oss-120b (0.359,
   21.5K). Recorded in docs/EVALUATION.md with the small-sample caveats (no `high` labels in the dev
-  set). The pipeline still uses gpt-oss-120b as critic: switching is a stack change, waiting for the
-  owner's decision.
+  set). The owner approved switching (19 Dec): critic chain is now Qwen 3.8 27B -> gpt-oss-120b ->
+  Gemini -> rules; chat stays gpt-oss-120b first (the evaluation compared critics only).
 - Still to see on the live site: chat citing a verdict and refusing "should I buy X?" (verified
   locally against live data on 18 Dec).

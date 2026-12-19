@@ -12,7 +12,7 @@ from pydantic import SecretStr
 from app.agents.schemas import CriticReview, NewsAnalysis
 from app.config import Settings
 from app.llm import Completion, SkipModel, call_structured, summarise_usage
-from app.llm_clients import (GEMINI_URL, GROQ_URL, MODEL_ANALYST, MODEL_CRITIC, MODEL_GEMINI, MODEL_OVERFLOW,
+from app.llm_clients import (GEMINI_URL, GROQ_URL, MODEL_ANALYST, MODEL_CRITIC, MODEL_GEMINI, MODEL_LARGE, MODEL_OVERFLOW,
                              ChatClient, RateLimiter, RunBudget, build_chains, parse_duration,
                              parse_json, schema_hint)
 
@@ -146,7 +146,7 @@ def test_limiter_waits_for_the_token_window_from_groq_headers():
     lim.acquire(MODEL_ANALYST, 1200)  # does not fit in the 500 left this minute
     lim.release()
     assert sleeps == [pytest.approx(7.5)]
-    lim.acquire(MODEL_CRITIC, 5000)  # other model: no window known
+    lim.acquire(MODEL_LARGE, 5000)  # other model: no window known
     lim.release()
     assert len(sleeps) == 1
 
@@ -274,10 +274,13 @@ def test_chains_follow_the_overflow_order():
     s = Settings(groq_api_key=SecretStr("g"), gemini_api_key=SecretStr("m"))
     ch = build_chains(s)
     assert [c.name for c in ch.analyst] == [MODEL_ANALYST, MODEL_OVERFLOW, MODEL_GEMINI]
-    assert [c.name for c in ch.critic] == [MODEL_CRITIC, MODEL_OVERFLOW, MODEL_GEMINI]
-    assert [c.name for c in ch.chat] == [MODEL_CRITIC, MODEL_OVERFLOW, MODEL_GEMINI]
+    # Critic: Qwen first (dev-set choice, 19 Dec 2026), gpt-oss-120b as its backup, no duplicate.
+    assert MODEL_CRITIC == MODEL_OVERFLOW == "qwen/qwen3.8-27b"
+    assert [c.name for c in ch.critic] == [MODEL_CRITIC, MODEL_LARGE, MODEL_GEMINI]
+    assert [c.name for c in ch.chat] == [MODEL_LARGE, MODEL_OVERFLOW, MODEL_GEMINI]
     assert ch.analyst[-1].url == GEMINI_URL
-    assert ch.budget.caps[MODEL_ANALYST] == 30_000 and ch.budget.caps[MODEL_CRITIC] == 15_000
+    assert ch.budget.caps[MODEL_ANALYST] == 30_000 and ch.budget.caps[MODEL_LARGE] == 15_000
+    assert ch.budget.caps[MODEL_OVERFLOW] == 30_000  # Qwen: critic + overflow
     assert ch.limiter.concurrency == 2
 
 

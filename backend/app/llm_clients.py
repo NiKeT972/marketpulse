@@ -3,8 +3,8 @@
 Both providers expose an OpenAI-compatible chat-completions endpoint, so one small httpx client
 serves both. Every call:
 
-1. checks the run's token budget for that model (analyst model under 30K a run, critic
-   model under 15K) and skips the
+1. checks the run's token budget for that model (gpt-oss-20b under 30K a run, gpt-oss-120b
+   under 15K, Qwen under 30K for critic + overflow) and skips the
    model when it is spent, so the chain overflows instead of breaking the free-tier cap;
 2. goes through the shared `RateLimiter`: at most 2 calls in flight, and a wait when Groq's
    `x-ratelimit-remaining-tokens` header says the next call would not fit this minute;
@@ -13,7 +13,9 @@ serves both. Every call:
 4. is traced to LangSmith as an `llm` run with the model name and token usage.
 
 Analysts: gpt-oss-20b -> Qwen3.8 27B -> Gemini 3.5 Flash-Lite -> rules.
-Critic and chat: gpt-oss-120b -> Qwen3.8 27B -> Gemini 3.5 Flash-Lite -> rules.
+Critic: Qwen3.8 27B -> gpt-oss-120b -> Gemini 3.5 Flash-Lite -> rules (Qwen chosen on the dev set,
+19 Dec 2026: severity macro-F1 0.413 vs 0.359, fewer tokens; owner approved the switch).
+Chat: gpt-oss-120b -> Qwen3.8 27B -> Gemini 3.5 Flash-Lite -> rules.
 """
 
 from __future__ import annotations
@@ -42,19 +44,20 @@ GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/openai/chat/compl
 # Llama 3.1 8B / 3.3 70B / 4 Scout are gone from Groq and Gemini 2.5 Flash-Lite is closed to new
 # keys (checked 11 Dec 2026); these replacements were approved by the owner.
 MODEL_ANALYST = "openai/gpt-oss-20b"
-MODEL_CRITIC = "openai/gpt-oss-120b"
+MODEL_LARGE = "openai/gpt-oss-120b"  # chat; critic backup
 MODEL_OVERFLOW = "qwen/qwen3.8-27b"
+MODEL_CRITIC = MODEL_OVERFLOW  # dev-set critic choice (docs/EVALUATION.md, 19 Dec 2026)
 MODEL_GEMINI = "gemini-3.5-flash-lite"
 
 # Extra request fields per model. gpt-oss spends output tokens on hidden reasoning; "low" keeps
 # that to a few dozen tokens so the JSON answer fits inside max_tokens.
 EXTRA_BODY: dict[str, dict[str, Any]] = {
     MODEL_ANALYST: {"reasoning_effort": "low"},
-    MODEL_CRITIC: {"reasoning_effort": "low"},
+    MODEL_LARGE: {"reasoning_effort": "low"},
 }
 # Output tokens added to max_tokens for the hidden reasoning. Without it, busy tickers (about 10
 # headlines) hit the cap mid-answer and Groq rejects the call with 400 json_validate_failed.
-REASONING_HEADROOM: dict[str, int] = {MODEL_ANALYST: 300, MODEL_CRITIC: 300}
+REASONING_HEADROOM: dict[str, int] = {MODEL_ANALYST: 300, MODEL_LARGE: 300}
 
 SYSTEM = ("You are a careful financial-news analyst for an educational event monitor. You never "
           "give investment advice. You answer with one JSON object only.")
@@ -340,8 +343,8 @@ def build_chains(settings: Settings, *, http: httpx.Client | None = None,
                  limiter: RateLimiter | None = None) -> Chains:
     """The model chains for one run. Models without a key are left out; no keys -> rules only."""
     budget = RunBudget({MODEL_ANALYST: settings.budget_analyst_tokens,
-                        MODEL_CRITIC: settings.budget_critic_tokens,
-                        MODEL_OVERFLOW: settings.budget_overflow_tokens,
+                        MODEL_LARGE: settings.budget_critic_tokens,
+                        MODEL_OVERFLOW: settings.budget_overflow_tokens,  # critic + overflow
                         MODEL_GEMINI: settings.budget_overflow_tokens})
     lim = limiter or RateLimiter(concurrency=settings.max_concurrency)
     groq = settings.groq_api_key.get_secret_value() if settings.groq_api_key else None
@@ -360,6 +363,7 @@ def build_chains(settings: Settings, *, http: httpx.Client | None = None,
         return out
 
     analyst = ([groq_client(MODEL_ANALYST, 300)] if groq else []) + overflow(300)
-    critic = ([groq_client(MODEL_CRITIC, 450)] if groq else []) + overflow(450)
-    chat = ([groq_client(MODEL_CRITIC, 600)] if groq else []) + overflow(600)
+    critic = ([groq_client(MODEL_CRITIC, 450), groq_client(MODEL_LARGE, 450)] if groq else []) + [
+        c for c in overflow(450) if c.name != MODEL_CRITIC]
+    chat = ([groq_client(MODEL_LARGE, 600)] if groq else []) + overflow(600)
     return Chains(analyst, critic, chat, budget, lim)
