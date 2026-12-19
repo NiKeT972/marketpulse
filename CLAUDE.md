@@ -55,6 +55,8 @@ Scheduled runs: GitHub Actions (never an in-process scheduler). API: Render free
 - `python -m app.cli trace RUN_ID [--no-langsmith]` — token totals per model, method/model per node,
   fallbacks, and the LangSmith trace summary
 - `python -m app.cli db upgrade`, `python -m app.cli seed watchlist` (all NIFTY 50; the owner switches up to 15 on in Settings)
+- `python -m app.cli watchdog --type pre_market|post_close [--date YYYY-MM-DD]` — email the owner if the
+  session has no completed run (the `watchdog` workflow runs it at 09:37 and 19:37 IST)
 - `make backfill` — live price history since 2019 (15 tickers + India VIX) with DQ checks
 - `python -m app.cli run ... --skip-etl` — analyse what the database already holds
 - `python -m app.cli run ... --scheduled` — cron run: only inside its IST window (pre-market 06:30–08:45,
@@ -76,5 +78,7 @@ Scheduled runs: GitHub Actions (never an in-process scheduler). API: Render free
   public demo site (fresh database recommended; fictional companies only)
 - `make web-install`, `make web-dev`, `make web-test` — dashboard (web/, Next.js); `NEXT_PUBLIC_DEMO=1`
   serves web/public/demo with no login
+- `npm run smoke` (from web/, against a running site; `BASE_URL` to point elsewhere) — browser smoke
+  test of the public site, also run in CI
 
 Keep this list in sync with the Makefile as commands are added.

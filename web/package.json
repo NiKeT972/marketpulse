@@ -8,7 +8,8 @@
     "build": "next build",
     "start": "next start",
     "typecheck": "tsc --noEmit",
-    "test": "node --test --experimental-strip-types lib/lib.test.ts"
+    "test": "node --test --experimental-strip-types lib/lib.test.ts",
+    "smoke": "node e2e/smoke.mjs"
   },
   "engines": {
     "node": ">=20"
@@ -24,6 +25,7 @@
     "@types/node": "22.20.8",
     "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",
+    "playwright": "1.63.0",
     "tailwindcss": "4.3.5",
     "typescript": "5.9.3"
   }

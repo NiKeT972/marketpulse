@@ -1,0 +1,54 @@
+# Missed-run watchdog: after each session's window has closed, email the owner if no run covered
+# it (app/watchdog.py). Pre-market check 09:37 IST, post-close check 19:37 IST, weekdays; NSE
+# holidays are skipped by the command. GitHub may start these late, which only delays the email.
+name: watchdog
+
+on:
+  schedule:
+    - cron: "7 4 * * 1-5"    # 09:37 IST: pre-market (window closed 08:45)
+    - cron: "7 14 * * 1-5"   # 19:37 IST: post-close (window closed 18:30)
+  workflow_dispatch:
+    inputs:
+      run_type:
+        description: "Session to check"
+        type: choice
+        options: [post_close, pre_market]
+        default: post_close
+      date:
+        description: "IST session date (YYYY-MM-DD); empty = today"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+env:
+  MODE: live
+  PYTHONUNBUFFERED: "1"
+  DATABASE_URL: ${{ secrets.DATABASE_URL }}
+  OWNER_EMAIL: ${{ secrets.OWNER_EMAIL }}
+  RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+  RESEND_FROM: ${{ vars.RESEND_FROM }}
+  DASHBOARD_URL: ${{ vars.DASHBOARD_URL }}
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: backend/pyproject.toml
+      - run: pip install -e .
+      - name: Check the session
+        env:
+          # The morning cron checks pre-market, the evening one post-close; a manual run picks.
+          RUN_TYPE: ${{ inputs.run_type || (github.event.schedule == '7 4 * * 1-5' && 'pre_market' || 'post_close') }}
+          DATE_ARG: ${{ inputs.date != '' && format('--date {0}', inputs.date) || '' }}
+        run: python -m app.cli watchdog --type "$RUN_TYPE" $DATE_ARG

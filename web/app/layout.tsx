@@ -8,10 +8,19 @@ import { DASHBOARD_URL, PUBLIC_URL } from "@/lib/sites";
 const plex = IBM_Plex_Sans({ subsets: ["latin"], weight: ["400", "500", "600"], variable: "--font-plex", display: "swap" });
 const plexCond = IBM_Plex_Sans_Condensed({ subsets: ["latin"], weight: ["500", "600"], variable: "--font-plex-cond", display: "swap" });
 
+const TITLE = "MarketPulse: which NSE stocks moved more than they should, and why";
+const DESCRIPTION = "Live NIFTY 50 prices against each stock's expected range, and a multi-agent AI system "
+  + "that explains unusual moves from news and filings. Educational project. Not investment advice.";
+
+// The public site may be found and previewed (search engines, LinkedIn, WhatsApp); the private
+// dashboard stays out of search results.
 export const metadata: Metadata = {
-  title: "MarketPulse",
-  description: "An event monitor for up to 15 NSE stocks from the NIFTY 50. Educational project. Not investment advice.",
-  robots: { index: false, follow: false },
+  metadataBase: new URL(DEMO ? PUBLIC_URL : DASHBOARD_URL),
+  title: DEMO ? TITLE : "MarketPulse",
+  description: DESCRIPTION,
+  robots: DEMO ? { index: true, follow: true } : { index: false, follow: false },
+  openGraph: { type: "website", siteName: "MarketPulse", title: TITLE, description: DESCRIPTION, url: "/", locale: "en_IN" },
+  twitter: { card: "summary_large_image", title: TITLE, description: DESCRIPTION },
 };
 
 export const viewport: Viewport = { width: "device-width", initialScale: 1, themeColor: "#f2f4f1" };

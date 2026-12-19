@@ -42,7 +42,7 @@ jobs:
 
   web:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     defaults:
       run:
         working-directory: web
@@ -60,3 +60,14 @@ jobs:
         env:
           NEXT_PUBLIC_DEMO: "1"
           NEXT_TELEMETRY_DISABLED: "1"
+      # Open the built public site in a real browser (e2e/smoke.mjs): front page, live board,
+      # pipeline panel, walkthrough, footer link, no script errors, no sideways scroll on a phone.
+      - run: npx playwright install --with-deps chromium
+      - name: Browser smoke test
+        env:
+          NEXT_PUBLIC_DEMO: "1"
+          NEXT_TELEMETRY_DISABLED: "1"
+        run: |
+          npm start -- -p 3000 > next.log 2>&1 &
+          for i in $(seq 1 30); do curl -sf http://localhost:3000/ > /dev/null && break; sleep 1; done
+          npm run smoke || (tail -50 next.log; exit 1)

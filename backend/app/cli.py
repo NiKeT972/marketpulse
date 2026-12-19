@@ -14,6 +14,7 @@
   eval run [--llm] [--critic] [--split test|dev|all] [--out FILE] [--demo]
   db upgrade
   seed watchlist
+  watchdog --type pre_market|post_close [--date YYYY-MM-DD]
 
 On GitHub Actions (CI=true) or Render a missing required secret stops the command (exit 2).
 """
@@ -254,6 +255,26 @@ def _dry_run(a: argparse.Namespace) -> int:
     return 0
 
 
+def _watchdog(a: argparse.Namespace) -> int:
+    """`watchdog`: email the owner once if today's session (or --date) has no completed run."""
+    from app.calendar import ist_date
+    from app.db.session import session_scope
+    from app.emailer import default_emailer
+    from app.timeutil import utcnow
+    from app.watchdog import alert_text, check_session
+
+    settings = get_settings()
+    day = a.date or ist_date(utcnow())
+    with session_scope() as s:
+        c = check_session(s, a.type, day, mode=settings.mode)
+    print(f"{a.type} {day}: {c.status} {c.attempts}")
+    if c.missed and settings.owner_email:
+        subject, body = alert_text(c, settings.dashboard_url)
+        default_emailer(settings).send(settings.owner_email, subject, body)
+        print("owner alerted")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="app.cli", description="MarketPulse command line")
     p.add_argument("-v", "--verbose", action="store_true")
@@ -321,6 +342,10 @@ def main(argv: list[str] | None = None) -> int:
     ev.add_argument("--out", default=None, help="write the markdown report here")
     ev.add_argument("--demo", action="store_true", help="fictional companies only")
 
+    wd = sub.add_parser("watchdog", help="email the owner if a session was not analysed")
+    wd.add_argument("--type", required=True, choices=["pre_market", "post_close"])
+    wd.add_argument("--date", type=date.fromisoformat, help="the IST session date; default today")
+
     xd = sub.add_parser("export-demo", help="write the demo site's static data (fictional companies)")
     xd.add_argument("--out", default="../web/public/demo")
     xd.add_argument("--date", type=date.fromisoformat, default=None)
@@ -350,11 +375,15 @@ def main(argv: list[str] | None = None) -> int:
     if a.cmd == "seed":
         from app.db import repo
         from app.db.session import session_scope
-        from app.watchlist import live_watchlist_rows
-        with session_scope() as s:
-            repo.upsert_watchlist(s, live_watchlist_rows())
-        print("watchlist seeded (15 tickers)")
+        from app.watchlist import INDEX_ROWS, live_watchlist_rows
+        rows = live_watchlist_rows() + INDEX_ROWS
+        with session_scope() as s:  # insert missing only: the owner's on/off choices survive
+            repo.insert_watchlist_missing(s, rows)
+        print(f"watchlist seeded ({len(rows)} rows; existing rows and choices kept)")
         return 0
+
+    if a.cmd == "watchdog":
+        return _watchdog(a)
 
     if a.cmd == "etl":
         return _etl(a)

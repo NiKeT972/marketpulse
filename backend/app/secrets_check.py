@@ -31,6 +31,7 @@ REQUIRED: dict[str, tuple[str, ...]] = {
     "expire": ("DATABASE_URL",),
     "expire-overdue": ("DATABASE_URL",),
     "trace": ("DATABASE_URL",),
+    "watchdog": ("DATABASE_URL", "OWNER_EMAIL", "RESEND_API_KEY"),
     "api": ("DATABASE_URL", "OWNER_EMAIL", "INTERNAL_CRON_SECRET", "SUPABASE_URL"),
 }
 # Missing these only degrades the run (no overflow provider, no traces, no email): warn.
