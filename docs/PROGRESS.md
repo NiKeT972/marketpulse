@@ -801,3 +801,20 @@ Owner asked for the project to be about real companies, using Yahoo Finance. Don
   stocks outside their range, and the first 12 cards with "Show all 50". Phone: no horizontal scroll.
 - Tests: 16 web tests pass (new: list integrity, filter). Checked locally: all 50 returned for
   18 Dec. Cipla +4.5% = 4.4σ and Sun Pharma +4.6% = 2.8σ were the only moves outside their range.
+
+### Owner picks the 15 monitored stocks (19 Dec 2026)
+
+- The live watchlist now holds all NIFTY 50 stocks. The original 15 stay on; the other 35 start
+  paused (seeded only if missing, so existing choices are kept). `MAX_ACTIVE = 15`.
+- `PUT /watchlist` refuses an edit that would leave more than 15 on (422, whole edit rolled back);
+  a swap in one edit is fine. Indexes (India VIX) cannot be switched on.
+- New public `GET /monitored`: symbols only, never verdicts (DESIGN §9.4). The public NIFTY 50
+  board reads it so its "AI-monitored" badges follow the owner's choice; if the free Render
+  service is asleep it shows the default 15 and says so.
+- ETL: on a post-close run, a monitored stock with fewer than 250 stored bars (newly switched on)
+  is fetched from 2019 and its features computed over the whole history, so it is forecast from
+  its first run. Until a backtest picks its champion it uses the EWMA fallback.
+- Dashboard: Settings shows "N of 15", Remove per monitored stock and Add from the rest of the
+  NIFTY 50 with search (disabled when full). Stocks shows monitored stocks only. Links encode
+  symbols such as M&M.
+- Tests: 199 backend (new: the cap and rollback, the public list, the history fill), 17 web.

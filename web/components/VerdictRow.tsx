@@ -61,7 +61,7 @@ export default function VerdictRow({ v, findings, evidence, open = false }: {
               {v.evidence_ids.map((id) => <li key={id}><EvidenceLink id={id} ev={evidence[id]} /></li>)}
             </ul>
           ) : <p className="muted">No items cited.</p>}
-          <Link href={`/stocks/${v.ticker}`} className="mt-3 inline-block text-sm">Open {v.ticker}</Link>
+          <Link href={`/stocks/${encodeURIComponent(v.ticker)}`} className="mt-3 inline-block text-sm">Open {v.ticker}</Link>
         </div>
       </div>
     </details>

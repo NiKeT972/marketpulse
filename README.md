@@ -1,6 +1,6 @@
 # MarketPulse
 
-**A multi-agent LLM system that watches 15 NSE stocks twice every trading day, explains what
+**A multi-agent LLM system that watches up to 15 NSE stocks twice every trading day, explains what
 happened and why, and asks a human before it sends any high-severity alert.**
 
 MarketPulse runs on its own before the market opens and after it closes. A daily ETL pipeline loads
@@ -23,7 +23,7 @@ owner approve alerts from a phone, label data for evaluation and ask questions a
 
 | | |
 | --- | --- |
-| **Monitors** | 15 NSE large caps, twice per trading day (07:37 and 16:47 IST), skipping NSE holidays |
+| **Monitors** | up to 15 NIFTY 50 stocks, picked by the owner in Settings, twice per trading day (07:37 and 16:47 IST), skipping NSE holidays |
 | **Ingests** | Daily OHLCV (yfinance), NSE announcements, Google News RSS, India VIX |
 | **Checks data** | 12 data-quality rules (freshness, OHLC sanity, calendar, price jumps vs corporate actions…); bad rows go to quarantine, never to a prompt |
 | **Forecasts** | Next-day volatility with EWMA, GARCH(1,1), GJR-GARCH, 22-day historical and LightGBM (HAR features); champion model per ticker by trailing QLIKE |
@@ -174,7 +174,8 @@ With keys in `.env` (see `.env.example`, names only) the same commands use the r
   itself, too much for Render's 512 MB, so the hosted chat finds items by ticker, date and
   keywords; vector search runs locally and in the GitHub jobs (`API_EMBED=true` turns it on).
 - **Daily bars only.** No intraday data; this is an end-of-day event monitor, not a trading system.
-- **15 stocks.** The budget and the free tiers are sized for a small watchlist.
+- **15 stocks at a time.** The budget and the free tiers are sized for a small watchlist, so the owner can
+  swap stocks in from the NIFTY 50 but never monitor more than 15 at once.
 
 ## Repository layout
 

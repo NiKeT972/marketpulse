@@ -102,7 +102,7 @@ function View({ v, history }: { v: StockView; history: Alert[] }) {
 
 export default function StockPage() {
   const { ticker } = useParams<{ ticker: string }>();
-  const t = encodeURIComponent(ticker.toUpperCase());
+  const t = encodeURIComponent(decodeURIComponent(ticker).toUpperCase()); // M&M arrives encoded
   const res = useApi<StockView>(`/stocks/${t}?days=180`);
   const hist = useApi<Alert[]>(`/alerts?ticker=${t}&limit=30`);
   return <Status res={res}>{(v) => <View v={v} history={(hist.data ?? []).filter((a) => a.severity !== "none")} />}</Status>;

@@ -2,8 +2,8 @@
 // Everything here is computed in code (CLAUDE.md rule 3) and uses no look-ahead (rule 9):
 // the range a day is judged against comes only from returns before that day.
 
-// NIFTY 50 constituents (verified on Yahoo Finance, Dec 2026). `ai` marks the 15 stocks the private
-// MarketPulse pipeline monitors with AI analysts; the rest get prices and computed ranges only.
+// NIFTY 50 constituents (verified on Yahoo Finance, Dec 2026). `ai` marks the default 15 the private
+// pipeline monitors; the owner can change the selection, and /api/market reads the live one.
 export interface Listing { symbol: string; name: string; sector: string; ai?: boolean }
 
 export const NIFTY50: Listing[] = [
@@ -146,4 +146,12 @@ export function parseYahooChart(json: unknown): { closes: number[]; days: string
     if (typeof v === "number" && Number.isFinite(v)) { closes.push(v); days.push(fmt.format(new Date(t * 1000))); }
   });
   return { closes, days };
+}
+
+/** The AI pipeline monitors at most this many stocks at once (backend MAX_ACTIVE). */
+export const MAX_MONITORED = 15;
+
+/** Sector of a NIFTY 50 symbol, if known. */
+export function sectorOf(symbol: string): string | undefined {
+  return NIFTY50.find((s) => s.symbol === symbol)?.sector;
 }

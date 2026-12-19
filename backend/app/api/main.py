@@ -1,6 +1,6 @@
 """FastAPI service (DESIGN §7).
 
-Health and metrics are public; everything else verifies a Supabase access token (fault F12,
+Health, metrics and the list of monitored symbols are public; everything else verifies a Supabase access token (fault F12,
 `app.api.auth`): readers see runs, alerts, stocks and the pipeline; only the owner decides on
 alerts or edits the watchlist. GitHub Actions calls the expiry hook with a shared secret. The
 dashboard (Next.js on Vercel) calls these routes from the browser, so its origins are allowed by
@@ -25,6 +25,7 @@ from app.api.auth import User, require_internal, require_owner, require_reader
 from app.config import get_settings
 from app.db.models import Watchlist
 from app.db.session import session_scope
+from app.watchlist import MAX_ACTIVE
 
 
 @asynccontextmanager
@@ -72,6 +73,16 @@ def metrics(days: int = 30) -> dict:
     """Public by design (DESIGN §7): aggregate numbers only, no headlines or verdicts."""
     with session_scope() as s:
         return views.metrics(s, _mode(), days=max(1, min(days, 365)))
+
+
+@app.get("/monitored")
+def monitored() -> dict:
+    """Public: which equities the pipeline monitors (symbols only, never verdicts; DESIGN §9.4).
+
+    The public front page uses it to mark the AI-monitored stocks on its NIFTY 50 board.
+    """
+    with session_scope() as s:
+        return {"symbols": views.monitored(s, _mode()), "max": MAX_ACTIVE}
 
 
 @app.post("/chat")
@@ -184,17 +195,27 @@ def get_watchlist(_: User = Depends(require_reader)) -> list[dict]:
 
 @app.put("/watchlist")
 def edit_watchlist(edits: list[WatchlistEdit], _: User = Depends(require_owner)) -> list[dict]:
-    """Switch tickers on or off and edit their aliases. Adding tickers stays a seed-data change."""
+    """Switch stocks on or off (at most MAX_ACTIVE on) and edit their aliases.
+
+    Every NIFTY 50 stock is on the list; a newly switched-on one gets its full price history on
+    the next post-close ETL run.
+    """
     with session_scope() as s:
         for e in edits:
             w = s.get(Watchlist, e.symbol.upper())
             if w is None or w.is_demo != (_mode() == "demo"):
                 raise HTTPException(404, f"{e.symbol} is not on the watchlist")
             if e.active is not None:
+                if e.active and w.kind == "index":
+                    raise HTTPException(422, f"{w.symbol} is a market index, not a stock to monitor")
                 w.active = e.active
             if e.aliases is not None:
                 w.aliases = [a.strip() for a in e.aliases if a.strip()][:20]
         s.flush()
+        on = views.monitored(s, _mode())
+        if len(on) > MAX_ACTIVE:  # the whole edit is rolled back
+            raise HTTPException(422, f"At most {MAX_ACTIVE} stocks can be monitored at once "
+                                     f"({len(on)} selected). Pause one first.")
         return views.watchlist(s, _mode())
 
 
