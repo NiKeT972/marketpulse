@@ -23,17 +23,17 @@ function DqGrid({ rows }: { rows: DqRow[] }) {
     <div className="overflow-x-auto">
       <table className="text-xs">
         <thead>
-          <tr><th className="px-1 py-1 text-left">Ticker</th>{checks.map((c) => <th key={c} className="px-1 py-1 font-medium text-slate-500">{c.replace("DQ-", "")}</th>)}</tr>
+          <tr><th className="px-1 py-1 text-left font-medium text-mute">Check</th>{checks.map((c) => <th key={c} className="px-1 py-1 font-medium text-mute">{c.replace("DQ-", "")}</th>)}</tr>
         </thead>
         <tbody>
           {tickers.map((t) => (
             <tr key={t}>
-              <td className="pr-2 font-medium">{t === "*" ? "Market" : t}</td>
+              <td className="ticker pr-3 text-sm">{t === "*" ? "Market" : t}</td>
               {checks.map((c) => {
                 const rs = cell.get(`${t}|${c}`);
-                if (!rs) return <td key={c} className="p-0.5"><div className="h-5 w-5 rounded-sm bg-slate-100" title="not run" /></td>;
+                if (!rs) return <td key={c} className="p-0.5"><div className="h-5 w-5 rounded-sm bg-sunk" title="not run" /></td>;
                 const failed = rs.filter((r) => !r.passed);
-                const tone = !failed.length ? "bg-emerald-500" : failed.some((r) => r.level === "error") ? "bg-sev-high" : "bg-amber-400";
+                const tone = !failed.length ? "bg-ok/70" : failed.some((r) => r.level === "error") ? "bg-sev-high" : "bg-sev-medium";
                 const tip = failed.length ? `${c} ${t}: ${failed.map((f) => `${f.level} ${JSON.stringify(f.detail)}`).join("; ")}` : `${c} ${t}: passed`;
                 return <td key={c} className="p-0.5"><div className={`h-5 w-5 rounded-sm ${tone}`} title={tip} /></td>;
               })}
@@ -41,7 +41,13 @@ function DqGrid({ rows }: { rows: DqRow[] }) {
           ))}
         </tbody>
       </table>
-      <p className="muted mt-2">Green passed · amber warning · red error · grey not run. Hover a square for details. Check ids are described in docs/DESIGN.md.</p>
+      <p className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-mute">
+        <span><span className="mr-1.5 inline-block h-2.5 w-2.5 rounded-sm bg-ok/70 align-middle" />Passed</span>
+        <span><span className="mr-1.5 inline-block h-2.5 w-2.5 rounded-sm bg-sev-medium align-middle" />Warning</span>
+        <span><span className="mr-1.5 inline-block h-2.5 w-2.5 rounded-sm bg-sev-high align-middle" />Error</span>
+        <span><span className="mr-1.5 inline-block h-2.5 w-2.5 rounded-sm bg-sunk align-middle" />Not run</span>
+        <span>Hover a square for details. The 12 checks are listed in docs/DESIGN.md §4A.</span>
+      </p>
     </div>
   );
 }
@@ -49,19 +55,22 @@ function DqGrid({ rows }: { rows: DqRow[] }) {
 export default function PipelinePage() {
   const res = useApi<Pipeline>("/pipeline?limit=10");
   return (
-    <div className="space-y-4">
-      <h1>Pipeline</h1>
+    <div className="space-y-5">
+      <div>
+        <h1>Pipeline</h1>
+        <p className="mt-1 text-sm text-ink-2">How fresh the data is, and whether it passed the quality checks before any analyst saw it.</p>
+      </div>
       <Status res={res}>
         {(p) => (
           <>
             <section className="card">
               <h2>Freshness</h2>
-              <dl className="mt-2 grid grid-cols-1 gap-x-6 gap-y-1 text-sm sm:grid-cols-2">
-                <dt className="text-slate-500">Last ETL finished</dt><dd>{istDateTime(p.freshness.last_etl_finished_at)} {p.freshness.last_etl_status && <StatusBadge s={p.freshness.last_etl_status} />}</dd>
-                <dt className="text-slate-500">Last news stored</dt><dd>{istDateTime(p.freshness.last_news_seen_at)}</dd>
-                <dt className="text-slate-500">Last filing stored</dt><dd>{istDateTime(p.freshness.last_filing_seen_at)}</dd>
+              <dl className="mt-2 grid grid-cols-[9.5rem_1fr] gap-x-4 gap-y-1 text-sm">
+                <dt className="text-mute">Last ETL finished</dt><dd>{istDateTime(p.freshness.last_etl_finished_at)} {p.freshness.last_etl_status && <StatusBadge s={p.freshness.last_etl_status} />}</dd>
+                <dt className="text-mute">Last news stored</dt><dd>{istDateTime(p.freshness.last_news_seen_at)}</dd>
+                <dt className="text-mute">Last filing stored</dt><dd>{istDateTime(p.freshness.last_filing_seen_at)}</dd>
               </dl>
-              <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-600">
+              <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-mute">
                 {Object.entries(p.freshness.last_price_day).sort().map(([t, d]) => <span key={t}><span className="font-medium">{t}</span> {sessionDate(d)}</span>)}
               </div>
             </section>

@@ -14,7 +14,7 @@ function AnalystTable({ title, a }: { title: string; a: AnalystEval }) {
   if (title.startsWith("Filings")) rows.push(["Event-type accuracy", (x) => pct(x.event_type_accuracy ?? null)]);
   return (
     <div className="overflow-x-auto">
-      <h3 className="text-sm font-semibold text-navy-900">{title} <span className="muted">({a.n} labelled, {a.split} set)</span></h3>
+      <h3 className="text-sm font-semibold text-ink">{title} <span className="muted">({a.n} labelled, {a.split} set)</span></h3>
       {a.n === 0 ? <p className="muted">No labels yet.</p> : (
         <table className="table mt-1 min-w-[360px]">
           <thead><tr><th>Metric</th>{cols.map((c) => <th key={c} className="text-right">{c === "llm" ? "LLM" : "Rules"}</th>)}</tr></thead>
@@ -47,12 +47,12 @@ function Evaluation({ e }: { e: EvalReport | null }) {
       </div>
       {e.critic_choice && (
         <div>
-          <h3 className="text-sm font-semibold text-navy-900">Critic model (dev set, {e.critic_choice.n} items)</h3>
+          <h3 className="text-sm font-semibold text-ink">Critic model (dev set, {e.critic_choice.n} items)</h3>
           <p className="text-sm">Chosen: <b>{e.critic_choice.inconclusive ? "inconclusive" : e.critic_choice.winner ?? "pending"}</b>{e.critic_choice.inconclusive ? ` (${e.critic_choice.inconclusive})` : ""}. {Object.entries(e.critic_choice.models).map(([m, v]) => `${m}: F1 ${num(v.severity_macro_f1, 3)}, ${num(v.tokens)} tokens`).join(" · ")}</p>
         </div>
       )}
       <div>
-        <h3 className="text-sm font-semibold text-navy-900">Alerts: event study</h3>
+        <h3 className="text-sm font-semibold text-ink">Alerts: event study</h3>
         {es.status !== "ok" && <p className="muted">Needs {es.needed} trading days of runs; {es.trading_days} so far.</p>}
         {es.alerts && (
           <p className="text-sm">
@@ -68,8 +68,8 @@ function Evaluation({ e }: { e: EvalReport | null }) {
 function Tile({ label, value, note }: { label: string; value: string; note?: string }) {
   return (
     <div className="card">
-      <div className="text-xs font-medium uppercase tracking-wide text-slate-500">{label}</div>
-      <div className="mt-1 text-2xl font-semibold text-navy-900">{value}</div>
+      <div className="text-xs font-medium text-mute">{label}</div>
+      <div className="mt-1 text-2xl font-semibold text-ink">{value}</div>
       {note && <div className="muted">{note}</div>}
     </div>
   );
@@ -100,7 +100,7 @@ export default function MetricsPage() {
                   <thead><tr><th>Ticker</th><th>Model</th><th className="text-right">QLIKE</th><th className="text-right">QLIKE 60d</th><th className="text-right">RMSE vol</th><th className="text-right">VaR95 breaches</th><th className="text-right">Kupiec p</th></tr></thead>
                   <tbody>
                     {m.backtest.rows.map((r) => (
-                      <tr key={`${r.ticker}-${r.model}`} className={r.is_champion ? "bg-navy-50 font-medium" : ""}>
+                      <tr key={`${r.ticker}-${r.model}`} className={r.is_champion ? "bg-pine-wash font-medium" : ""}>
                         <td>{r.ticker}</td><td>{r.model}{r.is_champion && " ★"}</td>
                         <td className="text-right">{num(r.qlike, 3)}</td><td className="text-right">{num(r.qlike_60, 3)}</td>
                         <td className="text-right">{num(r.rmse_vol, 3)}</td><td className="text-right">{pct(r.var95_breach_rate)}</td>

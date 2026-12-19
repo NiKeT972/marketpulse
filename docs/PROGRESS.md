@@ -736,3 +736,23 @@ Résumé bullets (numbers from docs/EVALUATION.md, 19 Dec 2026):
    Kupiec rejections, and a per-ticker champion drives the quant alerts.
 
 Owner steps to finish: make the repo public, pin it, link it from the portfolio site.
+
+## Dashboard redesign (19 Dec 2026)
+
+Owner asked to improve the UI/UX, colours, layout and usability.
+
+- New look: cool stone ground, deep ink, one pine accent for actions; red and amber only for alert
+  severity. IBM Plex Sans with Plex Sans Condensed for tickers and headings, tabular figures.
+- Signature element: a **range gauge** on every stock (expected ±2σ band from the champion model,
+  dot where the close landed, alert colour outside the band). Values come from the quant analyst's
+  code-written summary (`lib/insight.ts`, tested), never from an LLM.
+- Today: approvals first with large Approve/Reject buttons and the window close time, then
+  "What moved" (one expandable row per stock: why per analyst, evidence), brief folded away,
+  heartbeat as status pills.
+- Run page: facts grid, expandable verdict rows, analyst findings behind "Show".
+- Runs: filters (run type, with alerts, problems), whole-row click.
+- Stock page: hover or touch readout on the chart (close, expected range, "outside the range").
+- Phone: a real menu (the old nav ran off-screen), sentence-case labels instead of ALL CAPS,
+  skeleton loading, visible keyboard focus, reduced motion respected.
+- Checked: 10 pages × desktop and iPhone 13 screenshots, no console errors; web tests 11 pass,
+  typecheck clean, demo build ok.

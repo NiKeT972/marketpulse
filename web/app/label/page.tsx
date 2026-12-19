@@ -110,8 +110,8 @@ export default function Label() {
         <section className="card space-y-4">
           <div>
             <div className="muted">{item.ticker} · {item.company} · {item.source} · {istDateTime(item.published_at)}</div>
-            <p className="mt-1 text-lg font-medium text-navy-900">{item.title}</p>
-            {item.body && item.body !== item.title && <p className="mt-1 text-sm text-slate-700">{item.body}</p>}
+            <p className="mt-1 text-lg font-medium text-ink">{item.title}</p>
+            {item.body && item.body !== item.title && <p className="mt-1 text-sm text-ink-2">{item.body}</p>}
             {item.url && /^https?:\/\//.test(item.url) && <a href={item.url} target="_blank" rel="noopener noreferrer" className="text-xs underline">Open the source</a>}
           </div>
           <fieldset>
@@ -137,7 +137,7 @@ export default function Label() {
           {item.item_type === "filing" && st && (
             <label className="block text-sm">
               <span className="font-medium">Event type</span>
-              <select value={event} onChange={(e) => setEvent(e.target.value)} className="ml-2 rounded-md border border-slate-300 px-2 py-1">
+              <select value={event} onChange={(e) => setEvent(e.target.value)} className="ml-2 rounded-md border border-rule px-2 py-1">
                 {st.choices.event_type.map((x) => <option key={x} value={x}>{x.replace(/_/g, " ")}</option>)}
               </select>
             </label>
@@ -152,7 +152,7 @@ export default function Label() {
         <h2>Rubric</h2>
         <p className="muted">Judge only what the text says, as of when it was published. The model&apos;s answer is hidden on purpose.</p>
         <dl className="mt-2 grid gap-1 text-sm sm:grid-cols-[6rem_1fr]">
-          {RUBRIC.map(([k, v]) => (<Fragment key={k}><dt className="font-medium">{k}</dt><dd className="text-slate-700">{v}</dd></Fragment>))}
+          {RUBRIC.map(([k, v]) => (<Fragment key={k}><dt className="font-medium">{k}</dt><dd className="text-ink-2">{v}</dd></Fragment>))}
         </dl>
       </section>
     </div>
